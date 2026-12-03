@@ -39,7 +39,14 @@ function Wordmark() {
   );
 }
 
-/** Play-mode top bar: wordmark, focus toggle, edit. */
+/**
+ * Presents the soundboard's play-mode navigation and explicit editing entry point.
+ *
+ * @remarks
+ * `onFocus` enters the existing pad-only soundboard mode. Optional `onStudio` switches workspaces;
+ * it does not select a profile or arm recording. Editing waits for profile hydration so the user
+ * cannot replace recovered data with the provisional board shown during initial rendering.
+ */
 export function TopBar({ onFocus, onStudio }: { onFocus: () => void; onStudio?: () => void }) {
   const dispatch = useBoardDispatch();
   const { hydrated } = useBoardState();

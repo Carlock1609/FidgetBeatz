@@ -1,7 +1,7 @@
 /**
  * Profile persistence (ADR 0003): one versioned JSON blob in localStorage.
  *
- * `load()` and `save()` never throw. Anything unreadable is backed up before it could be
+ * `load()` and `save()` never throw. Anything unreadable is backed up on a best-effort basis before it could be
  * overwritten, partially valid data is salvaged, and data from a newer app version is left
  * untouched. Framework-free; a cloud-sync store would implement the same `ProfileStore` shape.
  */
@@ -19,6 +19,7 @@ export type LoadIssue =
   | "newer-version" // written by a newer build; running on defaults without saving
   | "storage-unavailable"; // localStorage is blocked; changes won't persist
 
+/** Returns the recoverable board plus a notice and an explicit permission to persist subsequent edits. */
 export interface LoadResult {
   state: StoredState;
   issue: LoadIssue | null;
@@ -26,7 +27,9 @@ export interface LoadResult {
   writable: boolean;
 }
 
+/** Abstracts soundboard persistence so providers can recover/save without owning storage failures. */
 export interface ProfileStore {
+  /** Recovers a board and reports whether later writes can safely replace the stored data. */
   load(): LoadResult;
   /** Returns false if the write failed (quota, private mode) or is disabled. */
   save(state: StoredState): boolean;
@@ -94,8 +97,13 @@ function salvage(data: Record<string, unknown>): StoredState | null {
 
 /** localStorage-backed ProfileStore — the only Phase 1 implementation. */
 export class LocalProfileStore implements ProfileStore {
+  /** Accepts lazy storage access because merely reading localStorage can fail in restricted browsers. */
   constructor(private readonly storage: () => Storage | null = defaultStorage) {}
 
+  /**
+   * Recovers, validates or salvages browser-local profiles without exposing storage exceptions.
+   * Newer-version data yields `writable: false`; backups of unreadable data are best effort.
+   */
   load(): LoadResult {
     let raw: string | null;
     try {
@@ -140,6 +148,7 @@ export class LocalProfileStore implements ProfileStore {
     return { state: salvaged, issue: "recovered", writable: true };
   }
 
+  /** Attempts a versioned write and returns false when storage is unavailable or rejects the write. */
   save(state: StoredState): boolean {
     try {
       const storage = this.storage();

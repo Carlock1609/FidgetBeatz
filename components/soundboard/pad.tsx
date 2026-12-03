@@ -67,6 +67,7 @@ function PadFace({
   );
 }
 
+/** Supplies a pad snapshot and registers its immediate trigger with the grid's keyboard shortcuts. */
 export interface PlayPadProps {
   pad: PadModel;
   index: number;
@@ -137,6 +138,7 @@ export const PlayPad = memo(function PlayPad({ pad, index, hint, onRegister }: P
   );
 });
 
+/** Connects the passive editor pad to selection and optional drag-and-drop controls. */
 export interface EditPadProps {
   pad: PadModel;
   selected: boolean;

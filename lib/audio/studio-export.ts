@@ -2,7 +2,20 @@ import { getSound } from "@/data/sounds/catalog";
 import type { AudioEngine } from "./audio-engine";
 import { occurrences, songLength, type StudioProject } from "@/features/studio/model";
 
-/** One displayed song window starting at phase zero, followed by natural tails. Listening gain and clicks are excluded. */
+/**
+ * Render one displayed song window from phase zero, followed by natural sound tails.
+ *
+ * @remarks
+ * Uses a separate stereo 44.1 kHz offline graph with catalog, hit and layer gain.
+ * Listening master gain, metronome, count-in and live limiter state are excluded.
+ * Non-dividing source lengths can make this finished excerpt unsuitable as a seamless loop.
+ * Missing audio aborts the entire export instead of yielding a partial silent file.
+ * @param project - The committed editable project to render.
+ * @param engine - Decoded sound cache; failed loads are explicitly retried.
+ * @param onProgress - Optional coarse completion callback receiving zero-to-one fractions.
+ * @returns Finished PCM16 WAV audio, not an editable project.
+ * @throws An error when there are no unmuted events, required audio is missing or offline rendering fails.
+ */
 export async function renderStudioWav(
   project: StudioProject,
   engine: AudioEngine,
@@ -46,7 +59,16 @@ export async function renderStudioWav(
   onProgress?.(1);
   return blob;
 }
-/** PCM16 stereo; reduce the whole mix only when needed to leave 1 dB of headroom. */
+/**
+ * Encode interleaved little-endian PCM16 samples in a WAV container.
+ *
+ * @remarks
+ * Preserves the input channel count and sample rate. Reduces the whole mix only when
+ * its peak exceeds approximately minus one dB; lower-level mixes retain their level.
+ * Relative sample levels are preserved rather than independently clipping channels.
+ * @param buffer - Rendered channel samples and their frame count and sample rate.
+ * @returns A WAV Blob containing a PCM header and interleaved audio frames.
+ */
 export function encodeWav(
   buffer: Pick<AudioBuffer, "numberOfChannels" | "length" | "sampleRate" | "getChannelData">,
 ): Blob {

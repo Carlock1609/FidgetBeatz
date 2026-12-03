@@ -1,6 +1,6 @@
 # Development Guide
 
-> Status: **In use (Phase 1).** `package.json` defines every command named here. `npm run test:e2e` builds the static export first, then serves `out/` on port 4173.
+> Status: **In use for soundboard and Studio.** `package.json` defines every command named here. `npm run test:e2e` builds the static export first, then serves `out/` on port 4173.
 
 ## 1. Workflow
 
@@ -51,11 +51,45 @@ A change is **not done** until it is verified by a command you actually ran or b
 
 ## 6. Documentation standards
 
-- JSDoc on every exported function, hook, class, and module. Explain **intent and behavior**, not types TypeScript already shows.
-- Tags: `@param`, `@returns`, `@throws` (only if it really throws), `@example` for non-obvious APIs, `@deprecated` with a replacement.
+- **TSDoc is required for TypeScript and React; JSDoc is required for JavaScript.** Use `/** ... */` on every new or changed exported component, hook, function, class and public domain interface, plus public class methods and important module boundaries. The repository-wide [agent constitution](../AGENTS.md) makes this a requirement for every agent.
+- Give components useful purpose/behavior summaries and explain non-obvious props and callback contracts, state ownership, accessibility, side effects and cleanup in `@remarks`. Document timing, units and invariants in domain/audio code. Favor clear explanations and small examples over leaving reasoning implicit.
+- Tags: `@param name - description`, `@returns`, `@remarks`, `@throws` (only if it really throws), `@example` for non-obvious APIs, `@deprecated` with a replacement. TypeScript already describes types; omit JSDoc `{Type}` annotations in `.ts`/`.tsx`. Put JSX/code examples in fenced code blocks.
 - Inline comments for: audio timing, browser quirks, workarounds, migrations, non-obvious state. Not for restating code.
-- When behavior changes, update JSDoc and the relevant `docs/*.md` in the same commit.
+- When behavior changes, update TSDoc/JSDoc and the relevant `docs/*.md` in the same commit. Keep explanations aligned with the current implementation, especially cancellation, failure and boundary behavior.
+- The official `@microsoft/tsdoc` parser and `eslint-plugin-tsdoc` are development dependencies, used to validate documentation syntax during `npm run lint`/`npm run check`. The `tsdoc/syntax` rule is an error for TypeScript/TSX. It validates syntax, not whether every API has complete, accurate documentation; agents and reviewers must check that separately. No documentation library is shipped in the browser bundle.
 - Significant decisions → new ADR in `docs/decisions/` (copy the template).
+
+Example of the React convention (adapt the explanation to the component's real contract):
+
+````tsx
+/**
+ * Shows the current take status and its explicit cancellation action.
+ *
+ * @remarks
+ * The parent owns recording state. `onCancel` requests cancellation; rendering this
+ * component must never start capture. Preserve the status announcement for screen readers.
+ *
+ * @param props - Current status and the parent's cancellation callback.
+ * @returns A status message and an accessible action button.
+ *
+ * @example
+ * ```tsx
+ * <TakeStatus message="Counting in…" onCancel={cancelTake} />
+ * ```
+ */
+function TakeStatus(props: { message: string; onCancel: () => void }) {
+  return (
+    <section aria-label="Take status">
+      <p role="status">{props.message}</p>
+      <button type="button" onClick={props.onCancel}>
+        Cancel take
+      </button>
+    </section>
+  );
+}
+````
+
+See the [official TSDoc plugin documentation](https://tsdoc.org/pages/packages/eslint-plugin-tsdoc/) for syntax validation. For destructured React props, explain the individual props in `@remarks` rather than documenting a parameter name that does not exist.
 
 ## 7. Testing
 
@@ -83,7 +117,8 @@ Expected Phase 1 runtime deps: `next`, `react`, `react-dom`, `tailwindcss` (+ it
 - [ ] `npm run lint`, `npm run typecheck`, `npm run test` pass
 - [ ] `npm run test:e2e` passes (if user flows changed)
 - [ ] `npm run build` passes (static export works)
-- [ ] New/changed exports have accurate JSDoc
+- [ ] New/changed exports and public methods have accurate TSDoc/JSDoc; React contracts and non-obvious invariants are explained
+- [ ] TSDoc syntax validation passes as part of lint; existing useful comments remain intact
 - [ ] Docs updated; ADR added if a decision changed
 - [ ] New audio assets listed in the inventory with a verified license
 - [ ] Checked on a phone-sized viewport; reduced-motion respected

@@ -23,6 +23,10 @@ import {
   type StoredState,
 } from "@/types";
 
+/**
+ * Holds persisted soundboard data alongside transient editing, hydration and storage-notice state.
+ * Use `toStoredState` at the persistence boundary so provisional editor state is never saved.
+ */
 export interface BoardState {
   mode: "play" | "edit";
   profiles: Profile[];

@@ -26,11 +26,20 @@ import { PAD_COLORS } from "@/types";
 import { STUDIO_LIMITS, songLength, type StudioLayer } from "@/features/studio/model";
 import "./studio.css";
 
+/** Formats presentation time only; scheduling retains full AudioContext precision. */
 const seconds = (n: number) => `${Math.max(0, n).toFixed(1)}s`;
+/** Maps the continuously advancing transport into a layer's offset-relative source pattern. */
 const phase = (time: number, offset: number, length: number) =>
   (((time - offset) % length) + length) % length;
 
-/** A range and an exact value share one label and one bounded gain value. */
+/**
+ * Presents a normalized gain as both a touch-friendly slider and an exact percentage.
+ *
+ * @remarks
+ * `value` and `onChange` use the 0–1 audio range; the displayed percentage is a UI conversion.
+ * The parent owns persistence and undo. A unique label ID keeps a background inspector and
+ * an open sheet from competing for the same label association. Both inputs honor `disabled`.
+ */
 function Volume({
   label,
   value,
@@ -78,6 +87,15 @@ function Volume({
   );
 }
 
+/**
+ * Draws real hit triggers and source-pattern boundaries without inventing audio waveforms.
+ *
+ * @remarks
+ * `position`, `duration`, layer offsets and pattern lengths are seconds. Compact mode shows
+ * one source pattern; expanded mode shows the current song window of the continuous transport.
+ * Repetitions are presentation copies of the same hit IDs, never independently editable clips.
+ * `onSelect` focuses the source layer or opens Layers; it never arms recording or edits a hit.
+ */
 function Pattern({
   layer,
   duration,
@@ -96,6 +114,8 @@ function Pattern({
   const markers: { key: string; left: number; color: string; repeat: boolean }[] = [];
   const boundaries: number[] = [];
   if (expanded) {
+    // A repetition may start before this visible window but still contain hits inside it.
+    // Include that preceding source cycle rather than losing offset/cross-boundary material.
     const first = Math.floor((windowStart - layer.offset) / length);
     for (let repeat = first; repeat <= first + Math.ceil(duration / length) + 1; repeat++) {
       const start = layer.offset + repeat * length - windowStart;
@@ -152,6 +172,17 @@ function Pattern({
   );
 }
 
+/**
+ * Renders the editable Studio workspace, transport, pads, layer timeline and focused sheets.
+ *
+ * @remarks
+ * The parent supplies `onExit` to return to the soundboard and provides the shared audio engine.
+ * `useStudio` owns the recoverable project, scheduling and undo; this component owns navigation,
+ * focus, sheet state and destructive-action confirmation. Switching views preserves transport.
+ * Pending take markers are display-only until the take completes. Hit edits require stopped
+ * playback, while explicit recording actions own capture. Leaving an unfinished take requires
+ * confirmation, then stops transport before calling `onExit`; hook cleanup releases Studio buses.
+ */
 export function Studio({ onExit }: { onExit: () => void }) {
   const engine = useAudioEngine();
   const studio = useStudio(engine);
@@ -183,6 +214,8 @@ export function Studio({ onExit }: { onExit: () => void }) {
   const canMutate = !busy && transport.status === "stopped";
   const bars = (length: number) => Math.max(1, Math.round(length / bar));
   const extending = takeMode === "replace" || !layer?.hits.length;
+  // Preview pending hits without modifying the recoverable committed layer. New/replacement
+  // takes grow by whole bars; Add hits keeps the existing pattern's phase and duration.
   const previewLayer =
     layer && recording
       ? {
@@ -195,18 +228,22 @@ export function Studio({ onExit }: { onExit: () => void }) {
         }
       : layer;
 
+  /** Keeps the local preview mode aligned with the controller's explicitly requested take mode. */
   function record(mode: "add" | "replace") {
     setTakeMode(mode);
     void actions.record(mode);
   }
 
   useEffect(() => {
+    // Move keyboard focus into this workspace after its launching soundboard control unmounts.
     root.current?.querySelector<HTMLButtonElement>("[data-studio-heading]")?.focus();
   }, []);
   useEffect(() => {
+    // Decode ahead of the first pad gesture; this effect never unlocks or starts audible audio.
     if (studio.hydrated) void engine.preload(padSounds.split("|").filter(Boolean));
   }, [engine, padSounds, studio.hydrated]);
 
+  /** Downloads the controller's finished WAV and exposes recoverable failures in the UI. */
   async function download() {
     setDownloadError(null);
     try {
@@ -217,12 +254,14 @@ export function Studio({ onExit }: { onExit: () => void }) {
       anchor.href = url;
       anchor.download = "FidgetBeatz-Studio.wav";
       anchor.click();
+      // Keep the object URL alive long enough for browsers to consume the synthetic download.
       setTimeout(() => URL.revokeObjectURL(url), 30_000);
     } catch (error) {
       setDownloadError(error instanceof Error ? error.message : "WAV download failed. Try again.");
     }
   }
 
+  /** Closes the current sheet before presenting a separate destructive-action confirmation. */
   function confirm(title: string, description: string, label: string, run: () => void) {
     setSheet(null);
     setConfirmation({ title, description, label, run });

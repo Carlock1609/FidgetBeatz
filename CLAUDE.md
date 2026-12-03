@@ -1,6 +1,6 @@
 # CLAUDE.md — Working rules for this repository
 
-This file tells Claude Code how to work on FidgetBeatz. Read it at the start of every session.
+This file supplements the repository-wide [agent constitution](AGENTS.md). Read both at the start of every session; the constitution defines the shared commenting requirements for all agents.
 
 ## Before doing anything
 
@@ -16,7 +16,7 @@ This file tells Claude Code how to work on FidgetBeatz. Read it at the start of 
 
 ## Non-negotiables
 
-- **Phase 1 scope only.** Phase 1 includes: soundboard, sound display (LCD), focus mode, edit mode, presets, profiles, version chip, live stats. No layer mixer/recording/export (Phase 2), song mode, accounts, database, cloud storage, or API routes. Don't add "hooks for later" either.
+- **Respect the approved scope.** The soundboard and Studio recording/mixing/export are implemented; follow `docs/roadmap.md` and `docs/studio-runtime.md`. Accounts, community, custom sounds and other later phases require user direction. Don't add speculative infrastructure.
 - **Stats are the only external runtime dependency** (ADR 0006). They load after first paint, never block audio, and degrade to an offline state.
 - **No paid services or runtime third-party audio APIs.** Sounds are bundled files in `public/sounds/`.
 - **License gate:** never add an audio file unless its source, author, and license are recorded in the inventory and the license permits bundling, redistribution, and commercial use. If unsure, don't add it — flag it.
@@ -31,7 +31,7 @@ This file tells Claude Code how to work on FidgetBeatz. Read it at the start of 
 - After each meaningful change run: `npm run lint && npm run typecheck && npm run test`. Run `npm run test:e2e` when touching user flows. Run `npm run build` before declaring a stage complete.
 - Update docs in the same change as the code they describe. If implementation diverges from a doc, fix the doc (or write an ADR) — never leave them inconsistent.
 - Add an ADR in `docs/decisions/` for any decision that would surprise a new contributor.
-- JSDoc every exported function, hook, and module; comments explain intent and non-obvious behavior, not syntax. JSDoc must match real behavior (don't document `@throws` that can't happen).
+- Use TSDoc for TypeScript/React and JSDoc for JavaScript as required by `AGENTS.md` and development guide section 6. Document exports, public methods and non-obvious component contracts generously and accurately; run the official TSDoc syntax check through ESLint.
 
 ## Code conventions (summary — full version in docs/development.md)
 

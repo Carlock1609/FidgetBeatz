@@ -28,7 +28,14 @@ import { PadGrid } from "./pad-grid";
 import { FocusLevelLine, SoundDisplay } from "./sound-display";
 import { EditBar, TopBar } from "./top-bar";
 
-/** App entry: providers plus the shell. */
+/**
+ * Mounts the shared audio/profile providers and the active soundboard or Studio surface.
+ *
+ * @remarks
+ * `whatsNew` is build-time changelog content for the soundboard version sheet. Providers stay
+ * mounted across workspace navigation, preserving profile state and a single AudioContext.
+ * Reduced-motion preferences apply to both workspaces through the shared motion configuration.
+ */
 export function SoundboardApp({ whatsNew }: { whatsNew: string[] }) {
   return (
     <MotionConfig reducedMotion="user">
@@ -41,6 +48,14 @@ export function SoundboardApp({ whatsNew }: { whatsNew: string[] }) {
   );
 }
 
+/**
+ * Switches soundboard and Studio surfaces while retaining their shared providers.
+ *
+ * @remarks
+ * Only one surface is mounted at once, so their monitoring-volume effects cannot compete.
+ * Studio persists completed edits before unmount; the soundboard provider retains its profiles.
+ * Returning restores keyboard focus to the control that originally launched Studio.
+ */
 function Workspace({ whatsNew }: { whatsNew: string[] }) {
   const [studio, setStudio] = useState(false);
   const previous = useRef(studio);

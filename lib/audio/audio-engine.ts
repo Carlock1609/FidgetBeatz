@@ -9,26 +9,42 @@
  */
 import type { Sound, SoundId } from "@/types";
 
+/**
+ * Readiness of one catalog sound in the shared decoding cache.
+ */
 export type SoundStatus = "idle" | "loading" | "ready" | "error";
 
+/**
+ * Notifications about sound readiness, context state or a requested trigger.
+ *
+ * @remarks
+ * A scheduled trigger notification is emitted when its source is scheduled, not when
+ * its future start becomes audible. Musical capture must use the audio clock directly.
+ */
 export type EngineEvent =
   | { type: "trigger"; soundId: SoundId; padIndex?: number; time: number }
   | { type: "status"; soundId: SoundId; status: SoundStatus }
   | { type: "context"; state: AudioContextState | "unsupported" };
 
+/**
+ * Per-trigger scheduling, gain and routing options; omitted time plays immediately.
+ */
 export interface PlayOptions {
-  /** Start time in AudioContext seconds; omitted = now. Reserved for Phase 2 scheduling. */
+  /** Absolute start time in AudioContext seconds; omitted means immediate playback. */
   when?: number;
   /** Studio layers mix independently, including identical catalog sounds. */
   polyphonic?: boolean;
   /** Optional Studio layer bus; gain/mute updates affect current and scheduled voices. */
   groupId?: string;
-  /** Extra gain multiplier for this hit (0–2). */
+  /** Per-hit linear gain, normally zero through two, multiplied by the catalog sound trim. */
   gain?: number;
   /** Grid position, forwarded on the trigger event for the sound display. */
   padIndex?: number;
 }
 
+/**
+ * Catalog and platform dependencies for the lazy shared audio engine.
+ */
 export interface AudioEngineOptions {
   /** Resolves catalog metadata (file, gain, playMode) for an id. */
   resolveSound: (id: SoundId) => Sound | undefined;
@@ -42,7 +58,7 @@ export interface AudioEngineOptions {
   createDecoder?: () => BaseAudioContext | null;
   /** Injected for tests; defaults to global fetch. */
   fetchFn?: typeof fetch;
-  /** Concurrent voice cap; the oldest voice is stolen beyond it. */
+  /** Concurrent sample-voice cap; silent voices are evicted before the oldest audible voice. */
   maxVoices?: number;
 }
 
@@ -85,8 +101,12 @@ function defaultCreateContext(): AudioContext | null {
 }
 
 /**
- * Creates the audio engine. Nothing touches Web Audio until `unlock()` (or a `play()` after it)
- * runs inside a user gesture, so there are no autoplay warnings on load.
+ * Cache catalog audio and mix synchronous pad triggers with scheduled Studio voices.
+ *
+ * @remarks
+ * The live context is lazy and unlock must run from a user gesture. Preload may use an
+ * offline decoder before that gesture. Studio layer buses feed the same master, safety
+ * limiter and output analyser as the soundboard; WAV rendering uses a separate graph.
  */
 export class AudioEngine {
   private ctx: AudioContext | null = null;
@@ -115,6 +135,10 @@ export class AudioEngine {
   private readonly fetchFn: typeof fetch;
   private readonly maxVoices: number;
 
+  /**
+   * Configure the engine without creating a live audio context.
+   * @param options - Catalog resolver, optional platform adapters and simultaneous voice cap.
+   */
   constructor(options: AudioEngineOptions) {
     this.resolveSound = options.resolveSound;
     this.createContext = options.createContext ?? defaultCreateContext;
@@ -139,8 +163,11 @@ export class AudioEngine {
   }
 
   /**
-   * Creates (if needed) and resumes the AudioContext. Must be called from a user-gesture
-   * handler — iOS Safari only allows audio to start there. Idempotent and never rejects.
+   * Create and resume the live context from a user gesture without rejecting.
+   *
+   * @remarks
+   * Unsupported platforms and denied resumes are reported through context state. A later
+   * gesture can retry a denied resume without replacing the decoded sound cache.
    */
   async unlock(): Promise<void> {
     const ctx = this.ensureContext();
@@ -156,8 +183,9 @@ export class AudioEngine {
   }
 
   /**
-   * Fetches and (once a context exists) decodes the given sounds. Never rejects: failures are
-   * recorded per sound as status `error`. Already loaded or loading sounds are skipped.
+   * Fetch and decode unique sounds while reporting failures per sound instead of rejecting.
+   * @param ids - Catalog sound identities to prepare.
+   * @param retryFailures - Clear failed cache entries so an explicit user retry can fetch them again.
    */
   async preload(ids: Iterable<SoundId>, retryFailures = false): Promise<void> {
     const unique = [...new Set(ids)];
@@ -172,9 +200,13 @@ export class AudioEngine {
   }
 
   /**
-   * Plays a sound now (or at `opts.when`). Synchronous by design: no awaits before `start()`.
-   * Unknown, failed or not-yet-decoded sounds are a silent no-op (with one console warning),
-   * except for the first-tap late-start window described above.
+   * Start or schedule one catalog sound without awaiting decoding in the tap path.
+   *
+   * @remarks
+   * An undecoded immediate tap can be honored within the short late-start window; scheduled
+   * triggers are never replayed late. Silent voices cannot evict audible voices at capacity.
+   * @param id - Catalog sound identity.
+   * @param opts - AudioContext start time, hit gain and optional independent layer routing.
    */
   play(id: SoundId, opts: PlayOptions = {}): void {
     const ctx = this.ensureContext();
@@ -191,7 +223,12 @@ export class AudioEngine {
     this.startVoice(ctx, this.master, id, buffer, opts);
   }
 
-  /** Cancel sounding and scheduled sources, including metronome clicks. */
+  /**
+   * Release sounding and future-scheduled sources and cancel all queued metronome clicks.
+   *
+   * @remarks
+   * Uses a short fade for sample voices; decoded buffers and reusable group buses remain cached.
+   */
   stopAll(): void {
     if (this.ctx) for (const voice of [...this.voices]) this.release(voice, this.ctx);
     for (const click of this.clicks) {
@@ -204,7 +241,12 @@ export class AudioEngine {
     this.clicks.clear();
   }
 
-  /** A short click on the same audio clock and listening bus as the pads. */
+  /**
+   * Schedule a short metronome click through the listening master and output meter.
+   * @param when - Absolute AudioContext start time in seconds.
+   * @param accent - Whether this click marks the stronger bar downbeat.
+   * @param volume - Click gain from zero to one before the fixed click attenuation.
+   */
   click(when: number, accent: boolean, volume: number): void {
     const ctx = this.ctx;
     if (!ctx || !this.master) return;
@@ -225,23 +267,40 @@ export class AudioEngine {
     oscillator.stop(when + 0.04);
   }
 
-  /** Current load status of a sound. */
+  /**
+   * Return one sound readiness state without starting audio or loading data.
+   * @param id - Catalog sound identity.
+   */
   status(id: SoundId): SoundStatus {
     return this.statuses.get(id) ?? "idle";
   }
 
-  /** Decoded buffer for a sound, if ready (Phase 2 export will re-render from these). */
+  /**
+   * Return decoded audio for local offline rendering when the sound is ready.
+   * @param id - Catalog sound identity.
+   * @returns The cached buffer, or undefined when unavailable.
+   */
   getBuffer(id: SoundId): AudioBuffer | undefined {
     return this.buffers.get(id);
   }
 
-  /** Subscribes to engine events; returns an unsubscribe function. */
+  /**
+   * Subscribe to trigger, load and context notifications.
+   * @param listener - Callback invoked synchronously when an engine event is emitted.
+   * @returns A function that removes the listener.
+   */
   subscribe(listener: (event: EngineEvent) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
 
-  /** Peak of the actual output waveform, after master volume and limiting (0–1). */
+  /**
+   * Read the actual post-master, post-limiter waveform peak, clamped to zero through one.
+   *
+   * @remarks
+   * Returns zero before initialization, while suspended or when listening master is muted.
+   * This measures the output waveform rather than predicting level from trigger counts.
+   */
   getOutputLevel(): number {
     if (!this.isRunning || this.masterVolume === 0 || !this.analyser || !this.meterSamples)
       return 0;
@@ -251,7 +310,10 @@ export class AudioEngine {
     return Math.min(1, peak);
   }
 
-  /** Sets master volume (0–1), smoothed to avoid zipper noise. */
+  /**
+   * Smoothly set listening master gain without changing any event or layer gain.
+   * @param volume - Linear gain clamped to zero through one.
+   */
   setMasterVolume(volume: number): void {
     this.masterVolume = Math.min(1, Math.max(0, volume));
     if (this.ctx && this.master) {
@@ -259,7 +321,15 @@ export class AudioEngine {
     }
   }
 
-  /** Adjust one layer bus without cancelling any voice or changing other layers' tails. */
+  /**
+   * Smoothly adjust one layer bus for both sounding tails and already scheduled starts.
+   *
+   * @remarks
+   * Does not cancel sources, reset transport phase or touch other layer buses. A value
+   * can be stored before the group node exists; the node is created lazily on its first hit.
+   * @param groupId - Stable layer routing identity.
+   * @param volume - Linear bus gain clamped to zero through one; zero mutes the layer.
+   */
   setGroupVolume(groupId: string, volume: number): void {
     const bounded = Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : 0;
     if (this.groupVolumes.get(groupId) === bounded) return;
@@ -268,7 +338,14 @@ export class AudioEngine {
     if (node && this.ctx) node.gain.setTargetAtTime(bounded, this.ctx.currentTime, RELEASE_SECONDS);
   }
 
-  /** Release only this group's voices, then disconnect its bus after their short fade. */
+  /**
+   * Release one group voices and disconnect its bus after the release fade.
+   *
+   * @remarks
+   * Deletes stored gain and routing references immediately. Reusing the identity later
+   * creates a fresh bus; unrelated groups and their sound tails remain intact.
+   * @param groupId - Layer routing identity no longer owned by the workspace.
+   */
   removeGroup(groupId: string): void {
     if (this.ctx)
       for (const voice of [...this.voices]) {
@@ -291,14 +368,23 @@ export class AudioEngine {
     return node;
   }
 
-  /** Suspends audio while the page is hidden and resumes when it returns. */
+  /**
+   * Suspend the existing context in the background and retry resume on return.
+   *
+   * @remarks
+   * Does not initialize audio before a gesture. Rejected transitions are contained; the
+   * next playback gesture can retry. Studio separately cancels its unfinished take.
+   * @param hidden - Whether the page is currently hidden.
+   */
   setPageHidden(hidden: boolean): void {
     if (!this.ctx) return;
     const op = hidden ? this.ctx.suspend() : this.ctx.resume();
     void op.catch(() => undefined);
   }
 
-  /** Number of currently sounding voices (for tests and diagnostics). */
+  /**
+   * Count tracked sounding and future-scheduled sample voices, excluding metronome oscillators.
+   */
   get activeVoices(): number {
     return this.voices.length;
   }

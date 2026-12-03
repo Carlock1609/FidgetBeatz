@@ -20,8 +20,9 @@ import type { SoundId } from "@/types";
 const AudioEngineContext = createContext<AudioEngine | null>(null);
 
 /**
- * Provides the shared AudioEngine. The engine is created on the client only and touches no
- * Web Audio API until the first user gesture.
+ * Provides the shared AudioEngine and installs gesture-unlock and visibility listeners.
+ * Offline pre-decoding may run before a gesture; creating/resuming audible playback still
+ * waits for a supported user gesture. Cleanup removes the shared browser listeners.
  */
 export function AudioEngineProvider({ children }: { children: ReactNode }) {
   const [engine] = useState(() => new AudioEngine({ resolveSound: getSound }));

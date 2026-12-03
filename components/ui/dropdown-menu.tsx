@@ -6,8 +6,11 @@ import type { ComponentProps } from "react";
 import { useInertBackground } from "@/hooks/use-inert-background";
 import { cn } from "@/lib/utils/cn";
 
+/** Shares Radix's controlled/uncontrolled open-state contract across the menu primitives. */
 export const DropdownMenu = Menu.Root;
+/** Opens a menu with Radix keyboard support and accepts `asChild` to retain the caller's button. */
 export const DropdownMenuTrigger = Menu.Trigger;
+/** Coordinates mutually exclusive menu options through Radix's value/change contract. */
 export const DropdownMenuRadioGroup = Menu.RadioGroup;
 
 /** Menu surface in the stage palette. The app shell is `inert` while it is open. */
@@ -59,6 +62,7 @@ export function DropdownMenuRadioItem({
   );
 }
 
+/** Renders a non-interactive group heading without adding a selectable menu action. */
 export function DropdownMenuLabel({ className, ...props }: ComponentProps<typeof Menu.Label>) {
   return (
     <Menu.Label
@@ -71,6 +75,7 @@ export function DropdownMenuLabel({ className, ...props }: ComponentProps<typeof
   );
 }
 
+/** Visually separates related actions while retaining Radix's accessible separator semantics. */
 export function DropdownMenuSeparator({
   className,
   ...props

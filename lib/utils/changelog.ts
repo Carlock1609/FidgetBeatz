@@ -2,7 +2,10 @@
  * Extracts the bullet points of the newest entry in CHANGELOG.md (the first `## ` section).
  * Used at build time for the version sheet's "What's new" list.
  *
- * @example latestChangelogEntry("## [0.1.0]\n- First\n- Second") // → ["First", "Second"]
+ * @example
+ * ```ts
+ * latestChangelogEntry("## [0.1.0]\n- First\n- Second"); // → ["First", "Second"]
+ * ```
  */
 export function latestChangelogEntry(markdown: string): string[] {
   const sections = markdown.split(/^## /m).slice(1);
