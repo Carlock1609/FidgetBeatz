@@ -16,6 +16,11 @@ function createFakeContext() {
   const node = () => ({ connect: vi.fn(), disconnect: vi.fn() });
   const makeGain = () => ({ ...node(), gain: param() });
   const gainNodes: ReturnType<typeof makeGain>[] = [];
+  const analyser = {
+    ...node(),
+    fftSize: 2048,
+    getFloatTimeDomainData: vi.fn((samples: Float32Array) => samples.fill(0.25)),
+  };
   const ctx = {
     state: "suspended" as AudioContextState,
     currentTime: 1.5,
@@ -39,6 +44,7 @@ function createFakeContext() {
       attack: param(),
       release: param(),
     }),
+    createAnalyser: () => analyser,
     createGain: () => {
       const gain = makeGain();
       gainNodes.push(gain);
@@ -55,7 +61,7 @@ function createFakeContext() {
       return source;
     },
   };
-  return { ctx, started, stopped, gainNodes };
+  return { ctx, started, stopped, gainNodes, analyser };
 }
 
 const catalog: Record<string, Sound> = {
@@ -144,6 +150,62 @@ describe("AudioEngine", () => {
     engine.play("hat");
     expect(fake.started).toHaveLength(11);
     expect(engine.activeVoices).toBe(11);
+  });
+
+  it("suspends on backgrounding and resumes the same decoded sounds on return", async () => {
+    const { engine, fake, fetchFn } = setup();
+    await engine.preload(["kick"]);
+    await engine.unlock();
+    engine.play("kick");
+
+    engine.setPageHidden(true);
+    expect(fake.ctx.suspend).toHaveBeenCalledOnce();
+    expect(engine.isRunning).toBe(false);
+
+    engine.setPageHidden(false);
+    expect(engine.isRunning).toBe(true);
+    engine.play("kick");
+    expect(fake.started).toHaveLength(2);
+    expect(fetchFn).toHaveBeenCalledOnce();
+  });
+
+  it("retries a rejected resume on the next play gesture", async () => {
+    const { engine, fake } = setup();
+    await engine.preload(["kick"]);
+    fake.ctx.resume.mockRejectedValueOnce(new Error("gesture required"));
+    await expect(engine.unlock()).resolves.toBeUndefined();
+    expect(engine.isRunning).toBe(false);
+
+    engine.play("kick");
+    expect(fake.ctx.resume).toHaveBeenCalledTimes(2);
+    expect(engine.isRunning).toBe(true);
+    expect(fake.started).toHaveLength(1);
+  });
+
+  it("keeps audio initialization lazy if visibility changes before the first gesture", () => {
+    const createContext = vi.fn(() => null);
+    const engine = new AudioEngine({ resolveSound: () => undefined, createContext });
+    engine.setPageHidden(true);
+    engine.setPageHidden(false);
+    expect(createContext).not.toHaveBeenCalled();
+  });
+
+  it("contains rejected visibility transitions and allows the next gesture to recover", async () => {
+    const { engine, fake } = setup();
+    await engine.preload(["kick"]);
+    await engine.unlock();
+    fake.ctx.suspend.mockRejectedValueOnce(new Error("interrupted"));
+    engine.setPageHidden(true);
+    await Promise.resolve();
+
+    fake.ctx.state = "suspended";
+    fake.ctx.resume.mockRejectedValueOnce(new Error("gesture required"));
+    engine.setPageHidden(false);
+    await Promise.resolve();
+    expect(engine.isRunning).toBe(false);
+    engine.play("kick");
+    expect(engine.isRunning).toBe(true);
+    expect(fake.started).toHaveLength(1);
   });
 
   it("passes a scheduled start time through (Phase 2 sequencing)", async () => {
@@ -356,4 +418,35 @@ describe("Studio voice priority and group disposal", () => {
       vi.useRealTimers();
     }
   });
+});
+
+it("meters the post-limiter waveform and stays dark when muted or suspended", async () => {
+  const { engine, fake } = setup();
+  expect(engine.getOutputLevel()).toBe(0);
+  await engine.unlock();
+  expect(engine.getOutputLevel()).toBe(0.25);
+  expect(fake.analyser.connect).toHaveBeenCalledWith(fake.ctx.destination);
+  engine.setMasterVolume(0);
+  expect(engine.getOutputLevel()).toBe(0);
+  engine.setMasterVolume(0.5);
+  expect(fake.gainNodes[0]!.gain.setTargetAtTime).toHaveBeenCalledWith(
+    0.5,
+    fake.ctx.currentTime,
+    0.02,
+  );
+  fake.analyser.getFloatTimeDomainData.mockImplementation((samples) => samples.fill(-0.125));
+  expect(engine.getOutputLevel()).toBe(0.125);
+  await engine.setPageHidden(true);
+  expect(engine.getOutputLevel()).toBe(0);
+});
+
+it("applies per-pad gain separately from master volume", async () => {
+  const { engine, fake } = setup();
+  await engine.unlock();
+  await engine.preload(["kick"]);
+  engine.setMasterVolume(0.4);
+  engine.play("kick", { gain: 0.3 });
+  expect(fake.gainNodes[1]!.gain.value).toBe(0.3);
+  engine.play("kick", { gain: 0 });
+  expect(fake.gainNodes[2]!.gain.value).toBe(0);
 });

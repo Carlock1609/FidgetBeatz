@@ -4,7 +4,7 @@
 
 FidgetBeatz is a mobile-first, browser-based beat-making playground. Tap colorful sound pads, mix overlapping sounds, switch between curated presets, and save up to five personal soundboards — no account, no install, no musical experience required.
 
-> **Project status:** Phase 1 implemented; Studio implemented on `codex/studio-layering-design` (2026-12-02). Real-device audio testing (iOS Safari / Android Chrome) remains open. See [Studio behavior and validation](docs/studio-runtime.md), [deployment follow-ups](docs/deployment.md), and [roadmap](docs/roadmap.md).
+> **Project status:** Phase 1 app and stats are live with protected main; Studio is implemented on `codex/studio-layering-design` (2026-12-02). Remaining device checks and Studio audio validation are tracked separately. See [Studio behavior and validation](docs/studio-runtime.md), [deployment verification](docs/deployment.md), and [roadmap](docs/roadmap.md).
 
 ---
 
@@ -21,7 +21,7 @@ FidgetBeatz is a mobile-first, browser-based beat-making playground. Tap colorfu
 
 **Studio:** choose Studio from the soundboard to record independently repeating layers, add another preset, mix, edit hit volumes and download a WAV. New takes start on a bar after your count-in; Finish loop commits at the next bar. Editable drafts recover in this browser. The initial limits are 30 layers and a 60-second song window. See the [recording, recovery and export rules](docs/studio-runtime.md). Real-phone audio validation remains open. Later phases cover accounts/community and custom sounds; guided play remains on hold.
 
-**Design:** the published Figma file is linked in [docs/figma-handoff.md](docs/figma-handoff.md).
+**Design:** existing UI is the baseline; current Figma references and Studio layout work are tracked in [docs/figma-handoff.md](docs/figma-handoff.md).
 
 ## Tech stack
 
@@ -78,10 +78,10 @@ npm run dev                  # http://localhost:3000
 
 ## Environment variables
 
-| Variable                                             | Required | Purpose                                                                                                                                                                                                                          |
-| ---------------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_STATS_URL`                              | No       | Visitor counter endpoint (ADR 0006), e.g. the deployed `https://fidgetbeatz-stats.<subdomain>.workers.dev` or `http://localhost:8787` for the local counter. Empty = the footer shows the offline state. Baked in at build time. |
-| `NEXT_PUBLIC_APP_VERSION` / `NEXT_PUBLIC_APP_COMMIT` | No       | Set automatically at build; override only for testing.                                                                                                                                                                           |
+| Variable                                             | Required | Purpose                                                                                                                                                                                              |
+| ---------------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_STATS_URL`                              | No       | Visitor counter endpoint (ADR 0006), production: `https://stats.fidgetbeatz.com`; `http://localhost:8787` for the local counter. Empty = the footer shows the offline state. Baked in at build time. |
+| `NEXT_PUBLIC_APP_VERSION` / `NEXT_PUBLIC_APP_COMMIT` | No       | Set automatically at build; override only for testing.                                                                                                                                               |
 
 **Never** put a secret in a `NEXT_PUBLIC_*` variable — those are shipped to the browser.
 
@@ -89,11 +89,11 @@ npm run dev                  # http://localhost:3000
 
 Phase 1 has no server-side code, so the app stays **statically exportable** (`output: 'export'`) and deployable to any static host ([ADR 0002](docs/decisions/0002-no-backend-in-phase-1.md)).
 
-- **Hosting:** the app goes on **Vercel** (production from `main`, a preview per PR) and the visitor counter on a **Cloudflare Worker** ([ADR 0009](docs/decisions/0009-hosting-vercel-and-cloudflare.md)). **Neither is deployed yet.** The first-time setup, in order, is in [docs/deployment.md](docs/deployment.md).
+- **Hosting:** the app is live on **Vercel** at **https://fidgetbeatz.com** (production from `main`, a preview per PR). The visitor counter goes on a **Cloudflare Worker** ([ADR 0009](docs/decisions/0009-hosting-vercel-and-cloudflare.md)) and **isn't deployed yet**. The first-time setup, in order, is in [docs/deployment.md](docs/deployment.md).
 - **CI:** GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs lint, format check, typecheck, unit tests, the stats service tests, the build and E2E on every PR and push to `main`. Dependabot opens weekly update PRs.
 - **Node:** 24, from `.nvmrc` (`engines` allows 24 or later).
 - **Vercel Hobby** is free but limited to **non-commercial personal use**; any monetization requires a paid plan or another host.
-- A custom domain is optional and is the only expected cost.
+- **Domain:** `fidgetbeatz.com` (DNS on Cloudflare); `www` redirects to it. The stats Worker will be at `stats.fidgetbeatz.com`.
 
 ## Documentation
 
@@ -119,3 +119,7 @@ Phase 1 has no server-side code, so the app stays **statically exportable** (`ou
 The code is released under the [MIT License](LICENSE).
 
 All bundled sounds are generated by `scripts/generate-sounds.mjs` and released CC0 by the project. Each one has a license record in `data/sounds/inventory.json`, summarized in [docs/sound-licensing.md](docs/sound-licensing.md). The version sheet in the app says so too. Any third-party sound added later must follow the license gate in that doc.
+
+## Studio design handoff
+
+Before Studio implementation, read [Studio discovery](docs/studio.md), [the Figma brief](docs/studio-figma-brief.md), and [the saved HTML concept notes](docs/design/studio/concepts/README.md). The concepts are visual references, not app components. The latest proposed hit-selection/deletion/retiming flows belong in Figma design review before implementation.
