@@ -34,9 +34,9 @@ Desktop browser automation and unit tests validate these contracts. Physical-dev
 
 ## Verification — December 3, 2026
 
-- `npm run check`: lint, TypeScript and all 193 unit/component tests pass.
+- After integrating current `main` (including soundboard pad volume and output metering), `npm run check`: lint, TypeScript and all 200 unit/component tests pass.
 - `npm run format:check` and `git diff --check`: pass.
-- `npm run build`: the default Turbopack static export passes. Tailwind now uses the documented `@tailwindcss/postcss` integration, replacing the missing Turbopack-only loader. The installed Next.js version reports an existing security advisory and should be upgraded before deployment.
-- Full Playwright suite against that static export: 124 passed, 14 expected skips, zero failures across mobile Chromium, mobile WebKit and desktop Chromium. This includes 55 Studio checks and 69 existing soundboard regressions. Skips are desktop-only soundboard cases on mobile and redundant screenshot cases.
+- `npm run build`: the default Turbopack static export passes using main's shared `@tailwindcss/postcss` pipeline. The installed Next.js version reports an existing security advisory and should be upgraded before deployment.
+- Full Playwright suite against integrated build `b4fa333`: 131 passed, 16 expected skips, zero failures across mobile Chromium, mobile WebKit and desktop Chromium. This includes 55 Studio checks and 76 soundboard regressions. Skips are device-specific cases on inapplicable projects and redundant screenshot cases.
 - Browser checks cover count-in/cancellation, next-bar starts under an eight-bar background loop, actual scheduled three-/eight-bar phase continuity, hit identity/correction/undo, pad/hit/layer/master gain semantics, preset/color/rename preservation, safe replacement/clear, interruption, local recovery/storage failures and nonzero WAV audio while listening is muted.
 - Accessibility checks pass in Pads, settings, Layers and Edit hits. Portrait, landscape and desktop screenshots were inspected; notice/inspector flows and 30-layer scrolling keep controls reachable. These checks do not establish physical-phone latency or audible fidelity.
