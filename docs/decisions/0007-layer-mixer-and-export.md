@@ -1,7 +1,13 @@
 # 0007 — Layer mixer as event sequences; WAV export via offline rendering
 
-- **Status:** Proposed (Phase 2 — not built in Phase 1)
+- **Status:** Implemented in Studio; the runtime contract below supersedes the historical proposal
 - **Date:** 2026-10-18
+
+> **2026-12-02 implementation:** event sequences and offline WAV rendering are implemented on `codex/studio-layering-design`. The [runtime contract](../studio-runtime.md) supersedes the historical schema, cycle-start, shared-wrap and export proposals below: independently repeating whole-bar patterns, next-bar starts with offsets, stable hit IDs and volume snapshots, continuous phase, local recovery and one-window WAV plus tails.
+
+> **2026-11-02 scope revision:** event recording and offline WAV rendering remain the proposed technical approach. The loop-only duration, mandatory count-in, save UI and panel layout below are historical proposals, not finalized requirements. [Studio discovery](../studio.md) and addendum A7 take precedence; the agreed model is now one shared project loop of any positive duration up to 60 seconds and up to 30 layers, including sparse hits. The historical 8-layer limit and bar-only duration below are superseded.
+
+> **2026-12-02 scope revision:** layers now have independently repeating pattern lengths with shared tempo/origin and automatic song length. Bar-aligned Finish loop is the default direction. The historical Beat schema and modulo-recording rules below are not an implementation contract; revise the model/scheduler before coding. See [Studio discovery](../studio.md) and the [Figma handoff](../studio-figma-brief.md) for current behavior and unresolved boundary/export rules.
 
 ## Context
 

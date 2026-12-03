@@ -1,0 +1,1124 @@
+"use client";
+
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  ChevronDown,
+  Download,
+  Layers,
+  Maximize2,
+  Minimize2,
+  Play,
+  Plus,
+  Square,
+  Undo2,
+} from "lucide-react";
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { flashPad } from "@/components/soundboard/pad";
+import { PRESETS } from "@/data/presets";
+import { getSound } from "@/data/sounds/catalog";
+import { useAudioEngine } from "@/hooks/use-audio-engine";
+import { useStudio } from "@/features/studio/use-studio";
+import { PAD_COLORS } from "@/types";
+import { STUDIO_LIMITS, songLength, type StudioLayer } from "@/features/studio/model";
+import "./studio.css";
+
+const seconds = (n: number) => `${Math.max(0, n).toFixed(1)}s`;
+const phase = (time: number, offset: number, length: number) =>
+  (((time - offset) % length) + length) % length;
+
+/** A range and an exact value share one label and one bounded gain value. */
+function Volume({
+  label,
+  value,
+  onChange,
+  disabled = false,
+}: {
+  label: string;
+  value: number;
+  onChange: (value: number) => void;
+  disabled?: boolean;
+}) {
+  const id = useId();
+  const percent = Math.round(value * 100);
+  return (
+    <div className="studio-volume">
+      <label htmlFor={id}>{label}</label>
+      <input
+        id={id}
+        aria-label={label}
+        type="range"
+        min="0"
+        max="100"
+        step="1"
+        value={percent}
+        disabled={disabled}
+        onChange={(e) => onChange(Number(e.target.value) / 100)}
+      />
+      <div className="studio-exact">
+        <input
+          aria-label={`Exact ${label.toLowerCase()} percentage`}
+          type="number"
+          min="0"
+          max="100"
+          step="1"
+          value={percent}
+          disabled={disabled}
+          onChange={(e) => {
+            if (e.target.value !== "")
+              onChange(Math.min(100, Math.max(0, Number(e.target.value))) / 100);
+          }}
+        />
+        <span>%</span>
+      </div>
+    </div>
+  );
+}
+
+function Pattern({
+  layer,
+  duration,
+  position,
+  expanded = false,
+  onSelect,
+}: {
+  layer: StudioLayer;
+  duration: number;
+  position: number;
+  expanded?: boolean;
+  onSelect?: () => void;
+}) {
+  const length = Math.max(layer.patternLength, 0.001);
+  const windowStart = expanded ? Math.floor(position / duration) * duration : 0;
+  const markers: { key: string; left: number; color: string; repeat: boolean }[] = [];
+  const boundaries: number[] = [];
+  if (expanded) {
+    const first = Math.floor((windowStart - layer.offset) / length);
+    for (let repeat = first; repeat <= first + Math.ceil(duration / length) + 1; repeat++) {
+      const start = layer.offset + repeat * length - windowStart;
+      if (start >= 0 && start < duration) boundaries.push((start / duration) * 100);
+      for (const hit of layer.hits) {
+        const time = start + hit.time;
+        if (time >= 0 && time < duration)
+          markers.push({
+            key: `${repeat}-${hit.id}`,
+            left: (time / duration) * 100,
+            color: hit.color,
+            repeat: repeat !== 0,
+          });
+      }
+    }
+  } else
+    for (const hit of layer.hits)
+      markers.push({
+        key: hit.id,
+        left: (hit.time / length) * 100,
+        color: hit.color,
+        repeat: false,
+      });
+  const progress = expanded
+    ? phase(position, 0, duration) / duration
+    : phase(position, layer.offset, length) / length;
+  return (
+    <button
+      type="button"
+      className={`studio-pattern ${expanded ? "is-expanded" : ""}`}
+      data-testid="pattern-strip"
+      aria-label={
+        expanded
+          ? `source / repeat · Focus original ${layer.name} pattern; all repeats linked`
+          : `${layer.name} pattern overview`
+      }
+      onClick={onSelect}
+    >
+      {boundaries.map((left, i) => (
+        <span key={`boundary-${i}`} className="studio-boundary" style={{ left: `${left}%` }}>
+          <span>{i === 0 ? "source / repeat" : "↻"}</span>
+        </span>
+      ))}
+      {markers.map((hit) => (
+        <span
+          key={hit.key}
+          className={`studio-hit ${hit.repeat ? "is-repeat" : ""}`}
+          data-color={hit.color}
+          style={{ left: `${hit.left}%` }}
+        />
+      ))}
+      <span className="studio-playhead" style={{ left: `${progress * 100}%` }} />
+    </button>
+  );
+}
+
+export function Studio({ onExit }: { onExit: () => void }) {
+  const engine = useAudioEngine();
+  const studio = useStudio(engine);
+  const { project, selectedLayer: layer, transport, actions } = studio;
+  const [view, setView] = useState<"pads" | "layers">("pads");
+  const [sheet, setSheet] = useState<
+    "timing" | "layer" | "hits" | "pads" | "add" | "project" | null
+  >(null);
+  const [focus, setFocus] = useState(false);
+  const [takeMode, setTakeMode] = useState<"add" | "replace">("add");
+  const [newPreset, setNewPreset] = useState(PRESETS[0]!.id);
+  const [hitId, setHitId] = useState<string | null>(null);
+  const [confirmation, setConfirmation] = useState<{
+    title: string;
+    description: string;
+    label: string;
+    run: () => void;
+  } | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const busy =
+    studio.preparing || ["count-in", "recording", "finishing"].includes(transport.status);
+  const recording = transport.status === "recording" || transport.status === "finishing";
+  const bar = (60 * STUDIO_LIMITS.beatsPerBar) / project.bpm;
+  const duration = songLength(project);
+  const totalHits = project.layers.reduce((total, l) => total + l.hits.length, 0);
+  const chosenHit = layer?.hits.find((hit) => hit.id === hitId);
+  const padSounds = layer?.pads.map((pad) => pad.soundId ?? "").join("|") ?? "";
+  const canMutate = !busy && transport.status === "stopped";
+  const bars = (length: number) => Math.max(1, Math.round(length / bar));
+  const extending = takeMode === "replace" || !layer?.hits.length;
+  const previewLayer =
+    layer && recording
+      ? {
+          ...layer,
+          hits: [...(takeMode === "add" ? layer.hits : []), ...transport.takeHits],
+          patternLength: extending
+            ? Math.max(bar, Math.ceil((transport.recordElapsed + 0.001) / bar) * bar)
+            : layer.patternLength,
+          offset: extending ? transport.absolutePosition - transport.recordElapsed : layer.offset,
+        }
+      : layer;
+
+  function record(mode: "add" | "replace") {
+    setTakeMode(mode);
+    void actions.record(mode);
+  }
+
+  useEffect(() => {
+    root.current?.querySelector<HTMLButtonElement>("[data-studio-heading]")?.focus();
+  }, []);
+  useEffect(() => {
+    if (studio.hydrated) void engine.preload(padSounds.split("|").filter(Boolean));
+  }, [engine, padSounds, studio.hydrated]);
+
+  async function download() {
+    setDownloadError(null);
+    try {
+      const blob = await actions.exportWav();
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = "FidgetBeatz-Studio.wav";
+      anchor.click();
+      setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    } catch (error) {
+      setDownloadError(error instanceof Error ? error.message : "WAV download failed. Try again.");
+    }
+  }
+
+  function confirm(title: string, description: string, label: string, run: () => void) {
+    setSheet(null);
+    setConfirmation({ title, description, label, run });
+  }
+
+  const layerControls = layer && (
+    <div className="studio-inspector">
+      <div className="studio-section-heading">
+        <strong>{layer.name}</strong>
+        <span>Original pattern · repeats linked</span>
+      </div>
+      <Volume
+        label="Layer volume"
+        value={layer.volume}
+        disabled={busy}
+        onChange={(volume) => actions.updateLayer(layer.id, { volume })}
+      />
+      <div className="studio-actions">
+        <label className="studio-check">
+          <input
+            type="checkbox"
+            aria-label="Mute layer"
+            checked={layer.muted}
+            disabled={busy}
+            onChange={(e) => actions.updateLayer(layer.id, { muted: e.target.checked })}
+          />
+          Mute
+        </label>
+        <Button
+          variant="outline"
+          disabled={busy}
+          onClick={() => {
+            setHitId(layer.hits[0]?.id ?? null);
+            setSheet("hits");
+          }}
+        >
+          Edit hits <ArrowUpRight />
+        </Button>
+        <Button variant="ghost" disabled={busy} onClick={() => setSheet("layer")}>
+          Layer menu
+        </Button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div
+      ref={root}
+      className={`studio ${focus ? "studio-focus" : ""}`}
+      data-app-root
+      data-testid="studio"
+    >
+      {view === "pads" && <h1 className="sr-only">FidgetBeatz Studio</h1>}
+      <div className="studio-workspace">
+        {!focus && (
+          <header className="studio-header">
+            <button
+              type="button"
+              className="studio-wordmark"
+              data-studio-heading
+              onClick={() => setSheet("project")}
+              aria-label="FIDGETBEATZ STUDIO project menu"
+            >
+              <Layers aria-hidden /> FIDGETBEATZ <span>STUDIO</span>
+            </button>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                if (busy)
+                  confirm(
+                    "Leave Studio?",
+                    "The unfinished take will be discarded. Your completed layers stay in this browser.",
+                    "Leave Studio",
+                    () => {
+                      actions.stop();
+                      onExit();
+                    },
+                  );
+                else {
+                  actions.stop();
+                  onExit();
+                }
+              }}
+            >
+              Soundboard <ArrowUpRight />
+            </Button>
+          </header>
+        )}
+
+        <section className="studio-transport" aria-label="Studio transport">
+          <div className="studio-transport-buttons">
+            <Button
+              className="studio-play"
+              aria-label={transport.status === "stopped" && !studio.preparing ? "Play" : "Stop"}
+              size="icon"
+              disabled={
+                !studio.hydrated ||
+                (!totalHits && transport.status === "stopped" && !studio.preparing)
+              }
+              onClick={() =>
+                transport.status === "stopped" && !studio.preparing
+                  ? void actions.play()
+                  : actions.stop()
+              }
+            >
+              {transport.status === "stopped" && !studio.preparing ? (
+                <Play fill="currentColor" />
+              ) : (
+                <Square fill="currentColor" />
+              )}
+            </Button>
+            {recording ? (
+              <Button
+                className="studio-record is-recording"
+                disabled={transport.status === "finishing"}
+                onClick={actions.finish}
+              >
+                {transport.status === "finishing" ? "Finishing…" : "Finish loop"}
+              </Button>
+            ) : transport.status === "count-in" || studio.preparing ? (
+              <Button className="studio-record" onClick={actions.cancelTake}>
+                Cancel take
+              </Button>
+            ) : (
+              <Button
+                className="studio-record"
+                disabled={!studio.hydrated || !layer}
+                onClick={() => record("add")}
+              >
+                <span aria-hidden className="studio-record-dot" />
+                {layer?.hits.length ? "Add hits" : "Record"}
+              </Button>
+            )}
+          </div>
+          <div
+            className="studio-clock"
+            aria-label={`Song ${seconds(duration)}, ${bars(duration)} bars`}
+          >
+            <strong>{seconds(transport.position)}</strong>
+            <span>Song {seconds(duration)}</span>
+          </div>
+          <button
+            type="button"
+            className="studio-tempo"
+            aria-label={`${project.bpm} BPM · Timing settings`}
+            disabled={busy}
+            onClick={() => setSheet("timing")}
+          >
+            <strong>{project.bpm}</strong>{" "}
+            <span>
+              BPM <ChevronDown aria-hidden className="inline size-2.5" />
+            </span>
+          </button>
+          <div className="studio-status" data-testid="studio-status" role="status">
+            {studio.preparing
+              ? "Loading sounds…"
+              : transport.status === "count-in"
+                ? `Starts at next bar · count-in ${Math.max(1, Math.ceil(transport.countdown))}s`
+                : transport.status === "finishing"
+                  ? "Finishing at end of bar…"
+                  : transport.status === "recording"
+                    ? `Recording · ${seconds(transport.recordElapsed)}`
+                    : transport.status === "playing"
+                      ? "Playing · independently repeating patterns"
+                      : "4/4 · ready to play"}
+          </div>
+          {recording && (
+            <button type="button" className="studio-cancel" onClick={actions.cancelTake}>
+              Cancel take
+            </button>
+          )}
+        </section>
+
+        {(studio.error || studio.storageError || downloadError) && (
+          <div className="studio-notice" role="alert">
+            {studio.error || studio.storageError || downloadError}
+          </div>
+        )}
+        {studio.recoveryStatus === "recovered" && (
+          <p className="studio-notice">Local draft recovered · your patterns are editable</p>
+        )}
+
+        <main
+          className={`studio-main ${view === "layers" ? "studio-main-layers" : ""}`}
+          aria-label="Studio workspace"
+        >
+          {view === "pads" ? (
+            <>
+              <div className="studio-selected">
+                <label className="sr-only" htmlFor="studio-layer-select">
+                  Selected layer
+                </label>
+                <select
+                  id="studio-layer-select"
+                  value={layer?.id ?? ""}
+                  disabled={busy}
+                  onChange={(e) => actions.selectLayer(e.target.value)}
+                >
+                  {project.layers.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.name} ·{" "}
+                      {l.hits.length
+                        ? `repeats every ${bars(l.patternLength)} ${bars(l.patternLength) === 1 ? "bar" : "bars"}`
+                        : "ready to record"}
+                    </option>
+                  ))}
+                </select>
+                <Button
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => setSheet("add")}
+                  aria-label="+ Layer"
+                >
+                  <Plus /> Layer
+                </Button>
+              </div>
+              {layer && (
+                <Pattern
+                  layer={previewLayer ?? layer}
+                  duration={duration}
+                  position={transport.absolutePosition}
+                  onSelect={() => setView("layers")}
+                />
+              )}
+              <div className="studio-preset-row">
+                <span className="studio-preset">
+                  {PRESETS.find((p) => p.id === layer?.presetId)?.name ?? "Select a layer"}
+                </span>
+                <button type="button" disabled={!layer || busy} onClick={() => setSheet("layer")}>
+                  Layer menu ⌄
+                </button>
+              </div>
+              {layer ? (
+                <div className="studio-pads" aria-label="Studio pads">
+                  {layer.pads.map((pad, index) => (
+                    <button
+                      type="button"
+                      key={pad.id}
+                      data-testid="studio-pad"
+                      data-color={pad.color}
+                      className="pad studio-pad"
+                      aria-label={`Play ${getSound(pad.soundId ?? "")?.category ?? "sound"} ${pad.label}`}
+                      disabled={!pad.soundId}
+                      onPointerDown={(e) => {
+                        if (e.button !== 0) return;
+                        actions.trigger(pad);
+                        flashPad(e.currentTarget);
+                      }}
+                      onClick={(e) => {
+                        if (e.detail === 0) {
+                          actions.trigger(pad);
+                          flashPad(e.currentTarget);
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.repeat && (e.key === " " || e.key === "Enter")) e.preventDefault();
+                      }}
+                      onContextMenu={(e) => e.preventDefault()}
+                      style={{ "--pad-index": index } as CSSProperties}
+                    >
+                      <span className="studio-pad-category" aria-hidden="true">
+                        {getSound(pad.soundId ?? "")?.category ?? "sound"}
+                        <span className="pad-led" />
+                      </span>{" "}
+                      <span className="studio-pad-label">{pad.label || "Empty"}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="studio-empty">
+                  <Layers />
+                  <h1>Your next idea starts here.</h1>
+                  <p>Add a layer, play the pads, and make it loop.</p>
+                  <Button onClick={() => setSheet("add")}>Add first layer</Button>
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              <div className="studio-layers-heading">
+                <div>
+                  <span className="studio-eyebrow">Every pattern, together</span>
+                  <h1>
+                    Your layers{" "}
+                    <small>
+                      {project.layers.length}/{STUDIO_LIMITS.maxLayers}
+                    </small>
+                  </h1>
+                </div>
+                <Button variant="outline" onClick={() => setView("pads")}>
+                  Return to pads <ArrowUpRight />
+                </Button>
+              </div>
+              <div className="studio-timeline-description">
+                <span>
+                  Song length <strong>{bars(duration)} bars</strong>
+                </span>
+                <span>
+                  {seconds(duration)} / {STUDIO_LIMITS.maxSeconds}s max
+                </span>
+              </div>
+              <p className="studio-help">
+                Each pattern repeats from its start offset. The ruler is one song window; patterns
+                keep their phase across its boundary.
+              </p>
+              <div className="studio-layer-scroll">
+                <div className="studio-ruler" aria-hidden>
+                  <span>BAR</span>
+                  <div>
+                    {Array.from({ length: bars(duration) }, (_, i) => i)
+                      .filter((i) => i % Math.ceil(bars(duration) / 8) === 0)
+                      .map((i) => (
+                        <span key={i} style={{ left: `${(i / bars(duration)) * 100}%` }}>
+                          {i + 1}
+                        </span>
+                      ))}
+                  </div>
+                </div>
+                {project.layers.map((l) => (
+                  <section
+                    key={l.id}
+                    className={`studio-layer-row ${l.id === layer?.id ? "is-selected" : ""} ${l.muted ? "is-muted" : ""}`}
+                    data-testid="layer-row"
+                    aria-label={`${l.name} layer`}
+                  >
+                    <div className="studio-layer-info">
+                      <button
+                        type="button"
+                        aria-pressed={l.id === layer?.id}
+                        onClick={() => {
+                          if (!busy) actions.selectLayer(l.id);
+                        }}
+                        disabled={busy}
+                      >
+                        <strong>{l.name}</strong>
+                        <span>
+                          {bars(l.patternLength)} bars · {l.hits.length}{" "}
+                          {l.hits.length === 1 ? "hit" : "hits"}
+                        </span>
+                        <span>
+                          Start: {seconds(l.offset)}
+                          {l.muted ? " · muted" : ""}
+                        </span>
+                      </button>
+                      <label className="studio-check">
+                        <input
+                          aria-label={`Mute ${l.name}`}
+                          type="checkbox"
+                          checked={l.muted}
+                          disabled={busy}
+                          onChange={(e) => actions.updateLayer(l.id, { muted: e.target.checked })}
+                        />
+                        Mute
+                      </label>
+                    </div>
+                    <Pattern
+                      layer={l}
+                      duration={duration}
+                      position={transport.absolutePosition}
+                      expanded
+                      onSelect={() => {
+                        if (!busy) actions.selectLayer(l.id);
+                      }}
+                    />
+                  </section>
+                ))}
+                <Button
+                  variant="outline"
+                  className="studio-add-row"
+                  disabled={busy}
+                  onClick={() => setSheet("add")}
+                >
+                  <Plus /> Add a layer
+                </Button>
+              </div>
+              {layerControls}
+            </>
+          )}
+        </main>
+
+        <footer className="studio-footer">
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={focus ? "Exit recording focus" : "Recording focus"}
+            onClick={() => setFocus(!focus)}
+          >
+            {focus ? <Minimize2 /> : <Maximize2 />}
+          </Button>
+          <label className="studio-check">
+            <input
+              type="checkbox"
+              aria-label={`Click ${project.settings.metronome ? "on" : "off"} · Metronome`}
+              checked={project.settings.metronome}
+              disabled={busy}
+              onChange={(e) => actions.updateSettings({ metronome: e.target.checked })}
+            />
+            <span>Click {project.settings.metronome ? "on" : "off"}</span>
+          </label>
+          <button
+            type="button"
+            className="studio-master-button"
+            onClick={() => setSheet("timing")}
+            aria-label={`Master ${Math.round(project.settings.masterVolume * 100)}% · Master listening volume`}
+          >
+            Master <span>{Math.round(project.settings.masterVolume * 100)}%</span>
+          </button>
+          <Button
+            variant="ghost"
+            onClick={() => setView(view === "pads" ? "layers" : "pads")}
+            aria-label={view === "pads" ? "Layers · Expand layer timeline" : "Return to pads"}
+          >
+            {view === "pads" ? (
+              <>
+                Layers <ArrowUpRight />
+              </>
+            ) : (
+              <>
+                <ArrowLeft /> Pads
+              </>
+            )}
+          </Button>
+        </footer>
+        {!focus && (
+          <div className="studio-project-bar">
+            <button type="button" onClick={() => setSheet("project")}>
+              Local draft · Project menu
+            </button>
+            <button
+              type="button"
+              disabled={!studio.canUndoTake || busy}
+              onClick={actions.undoLastTake}
+            >
+              <Undo2 /> Undo last take
+            </button>
+          </div>
+        )}
+      </div>
+
+      <Dialog
+        open={sheet !== null}
+        onOpenChange={(open) => {
+          if (!open) setSheet(null);
+        }}
+      >
+        <DialogContent
+          className="studio-sheet"
+          title={
+            sheet === "timing"
+              ? "Timing & listening"
+              : sheet === "add"
+                ? "Add a layer"
+                : sheet === "hits"
+                  ? "Edit hits"
+                  : sheet === "pads"
+                    ? "Default pad volume"
+                    : sheet === "project"
+                      ? "Studio project"
+                      : "Layer settings"
+          }
+          description={
+            sheet === "hits"
+              ? "Edit the original pattern. Every repetition follows. Stop playback to change hits."
+              : undefined
+          }
+        >
+          {sheet === "timing" && (
+            <div className="studio-form">
+              <label className="studio-field">
+                Tempo{" "}
+                <div>
+                  <input
+                    aria-label="Tempo"
+                    type="number"
+                    min={STUDIO_LIMITS.minBpm}
+                    max={STUDIO_LIMITS.maxBpm}
+                    key={project.bpm}
+                    defaultValue={project.bpm}
+                    disabled={busy || totalHits > 0}
+                    onBlur={(e) => {
+                      const value = Number(e.target.value);
+                      const bpm =
+                        e.target.value && Number.isFinite(value)
+                          ? Math.min(STUDIO_LIMITS.maxBpm, Math.max(STUDIO_LIMITS.minBpm, value))
+                          : project.bpm;
+                      e.target.value = String(bpm);
+                      actions.setTempo(bpm);
+                    }}
+                  />
+                  <span>BPM · 4/4</span>
+                </div>
+              </label>
+              {totalHits > 0 && (
+                <p className="studio-help">
+                  Tempo is locked once hits are recorded. Start a new project to use another tempo.
+                </p>
+              )}
+              <label className="studio-field">
+                Count-in{" "}
+                <select
+                  aria-label="Count-in"
+                  value={project.settings.countInBars}
+                  disabled={busy}
+                  onChange={(e) =>
+                    actions.updateSettings({ countInBars: Number(e.target.value) as 0 | 1 | 2 })
+                  }
+                >
+                  <option value="0">Off</option>
+                  <option value="1">1 bar</option>
+                  <option value="2">2 bars</option>
+                </select>
+              </label>
+              <p className="studio-help">
+                Recording begins on the next bar after the count-in. Pads audition while waiting;
+                those hits are never captured. Up to {Math.floor(STUDIO_LIMITS.maxSeconds / bar)}{" "}
+                whole bars at this tempo.
+              </p>
+              <label className="studio-check">
+                <input
+                  type="checkbox"
+                  checked={project.settings.metronome}
+                  disabled={busy}
+                  onChange={(e) => actions.updateSettings({ metronome: e.target.checked })}
+                />
+                Metronome during playback and recording
+              </label>
+              <Volume
+                label="Metronome volume"
+                value={project.settings.metronomeVolume}
+                onChange={(metronomeVolume) => actions.updateSettings({ metronomeVolume })}
+              />
+              <Volume
+                label="Master listening volume"
+                value={project.settings.masterVolume}
+                onChange={(masterVolume) => actions.updateSettings({ masterVolume })}
+              />
+              <p className="studio-help">
+                Master changes what you hear. WAV exports use layer and hit volumes; the click and
+                listening volume are excluded.
+              </p>
+            </div>
+          )}
+          {sheet === "add" && (
+            <div className="studio-form">
+              <label className="studio-field">
+                Soundboard preset
+                <select
+                  aria-label="Soundboard preset"
+                  value={newPreset}
+                  onChange={(e) => setNewPreset(e.target.value)}
+                >
+                  {PRESETS.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p className="studio-help">
+                A new layer has its own pads and repeating pattern. Existing sounds stay unchanged.
+              </p>
+              <Button
+                disabled={busy || project.layers.length >= STUDIO_LIMITS.maxLayers}
+                onClick={() => {
+                  actions.addLayer(newPreset);
+                  setView("pads");
+                  setSheet(null);
+                }}
+              >
+                Create layer
+              </Button>
+              {project.layers.length >= STUDIO_LIMITS.maxLayers && (
+                <p role="status">
+                  This project has reached its {STUDIO_LIMITS.maxLayers}-layer limit.
+                </p>
+              )}
+            </div>
+          )}
+          {sheet === "layer" && layer && (
+            <div className="studio-form">
+              <label className="studio-field">
+                Layer name
+                <input
+                  aria-label="Layer name"
+                  key={`${layer.id}-${layer.name}`}
+                  defaultValue={layer.name}
+                  maxLength={40}
+                  disabled={busy}
+                  onBlur={(e) => actions.updateLayer(layer.id, { name: e.target.value })}
+                />
+              </label>
+              <label className="studio-field">
+                Pad preset
+                <select
+                  aria-label="Pad preset"
+                  value={layer.presetId}
+                  disabled={busy}
+                  onChange={(e) => actions.updateLayer(layer.id, { presetId: e.target.value })}
+                >
+                  {PRESETS.map((preset) => (
+                    <option key={preset.id} value={preset.id}>
+                      {preset.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p className="studio-help">
+                Preset changes affect the pads for your next hits. Recorded sounds stay unchanged.
+              </p>
+              {layerControls}
+              <Button variant="outline" disabled={busy} onClick={() => setSheet("pads")}>
+                Default pad volume
+              </Button>
+              <Button
+                variant="outline"
+                disabled={!canMutate}
+                onClick={() => {
+                  setSheet(null);
+                  record("add");
+                }}
+              >
+                Add hits
+              </Button>
+              <Button
+                variant="outline"
+                disabled={!canMutate}
+                onClick={() =>
+                  confirm(
+                    "Replace this take?",
+                    "The existing pattern is kept until you finish the new take. Undo last take restores it after recording.",
+                    "Replace take",
+                    () => record("replace"),
+                  )
+                }
+              >
+                Replace take
+              </Button>
+              <Button
+                variant="ghost"
+                disabled={!canMutate || !layer.hits.length}
+                onClick={() =>
+                  confirm(
+                    "Clear this layer?",
+                    "Remove its hits and keep its name, pads, volume and pattern length. Undo restores the hits in this session.",
+                    "Clear layer",
+                    () => actions.clearLayer(layer.id),
+                  )
+                }
+              >
+                Clear layer
+              </Button>
+              <Button
+                variant="danger"
+                disabled={!canMutate}
+                onClick={() =>
+                  confirm(
+                    "Delete this layer?",
+                    "Remove this layer and its pattern. Undo restores it in this session.",
+                    "Delete layer",
+                    () => actions.deleteLayer(layer.id),
+                  )
+                }
+              >
+                Delete layer
+              </Button>
+            </div>
+          )}
+          {sheet === "pads" && layer && (
+            <div className="studio-form">
+              <p className="studio-help">
+                Set how loudly each pad plays and records its next hits. Previously recorded hits
+                keep their individual volumes.
+              </p>
+              {layer.pads.map((pad) => (
+                <div key={pad.id}>
+                  <Volume
+                    label={`${pad.label} default volume`}
+                    value={pad.volume}
+                    disabled={busy}
+                    onChange={(volume) => actions.updatePad(layer.id, pad.id, { volume })}
+                  />
+                  <label className="studio-field">
+                    {pad.label} pad color
+                    <select
+                      aria-label={`${pad.label} pad color`}
+                      value={pad.color}
+                      disabled={busy}
+                      onChange={(e) =>
+                        actions.updatePad(layer.id, pad.id, {
+                          color: e.target.value as typeof pad.color,
+                        })
+                      }
+                    >
+                      {PAD_COLORS.map((color) => (
+                        <option key={color} value={color}>
+                          {color}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              ))}
+            </div>
+          )}
+          {sheet === "hits" && layer && (
+            <div className="studio-form">
+              <Volume
+                label="Layer volume"
+                value={layer.volume}
+                disabled={busy}
+                onChange={(volume) => actions.updateLayer(layer.id, { volume })}
+              />
+              {!canMutate && (
+                <p className="studio-help">
+                  Stop playback before editing. Audition and selection are always safe.
+                </p>
+              )}
+              <div className="studio-hit-list" aria-label="Recorded hits">
+                {layer.hits.map((hit, index) => (
+                  <button
+                    key={hit.id}
+                    type="button"
+                    data-testid="hit-row"
+                    aria-pressed={chosenHit?.id === hit.id}
+                    onClick={() => setHitId(hit.id)}
+                  >
+                    <span data-color={hit.color} className="studio-hit-dot" />
+                    <strong>{hit.label}</strong>
+                    <span>
+                      #{index + 1} · {hit.time.toFixed(3)}s · {Math.round(hit.volume * 100)}%
+                    </span>
+                  </button>
+                ))}
+              </div>
+              {!layer.hits.length && (
+                <p className="studio-help">No hits yet. Return to pads and record a take.</p>
+              )}
+              {chosenHit && (
+                <div className="studio-form studio-hit-inspector">
+                  <strong>{chosenHit.label} · selected hit</strong>
+                  <Volume
+                    label="Individual hit volume"
+                    value={chosenHit.volume}
+                    disabled={!canMutate}
+                    onChange={(volume) => actions.updateHit(layer.id, chosenHit.id, { volume })}
+                  />
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      void engine.unlock();
+                      engine.play(chosenHit.soundId, { gain: chosenHit.volume * layer.volume });
+                    }}
+                  >
+                    Audition hit
+                  </Button>
+                  <Button
+                    variant="danger"
+                    disabled={!canMutate}
+                    onClick={() => {
+                      actions.deleteHit(layer.id, chosenHit.id);
+                      setHitId(null);
+                    }}
+                  >
+                    Delete hit
+                  </Button>
+                  <details>
+                    <summary>Timing correction</summary>
+                    <p className="studio-help">
+                      Only this hit moves. Timing stays unsnapped; valid range is 0 to{" "}
+                      {(layer.patternLength - 0.001).toFixed(3)} seconds.
+                    </p>
+                    <label className="studio-field">
+                      Hit time in seconds
+                      <input
+                        key={`${chosenHit.id}-${chosenHit.time}`}
+                        aria-label="Hit time in seconds"
+                        type="number"
+                        min="0"
+                        max={layer.patternLength - 0.001}
+                        step="0.001"
+                        defaultValue={chosenHit.time.toFixed(3)}
+                        disabled={!canMutate}
+                        onBlur={(e) => {
+                          const time = Number(e.target.value);
+                          if (e.target.value !== "" && Number.isFinite(time))
+                            actions.updateHit(layer.id, chosenHit.id, {
+                              time: Math.max(0, Math.min(layer.patternLength - 0.001, time)),
+                            });
+                        }}
+                      />
+                    </label>
+                    <div className="studio-actions">
+                      <Button
+                        disabled={!canMutate || chosenHit.time <= 0}
+                        onClick={() =>
+                          actions.updateHit(layer.id, chosenHit.id, {
+                            time: Math.max(0, chosenHit.time - 0.01),
+                          })
+                        }
+                      >
+                        Earlier 10 ms
+                      </Button>
+                      <Button
+                        disabled={!canMutate || chosenHit.time >= layer.patternLength - 0.001}
+                        onClick={() =>
+                          actions.updateHit(layer.id, chosenHit.id, {
+                            time: Math.min(layer.patternLength - 0.001, chosenHit.time + 0.01),
+                          })
+                        }
+                      >
+                        Later 10 ms
+                      </Button>
+                    </div>
+                  </details>
+                </div>
+              )}
+              <Button
+                variant="outline"
+                disabled={!studio.undoLabel || !canMutate}
+                onClick={actions.undo}
+              >
+                <Undo2 /> Undo {studio.undoLabel ?? "edit"}
+              </Button>
+            </div>
+          )}
+          {sheet === "project" && (
+            <div className="studio-form">
+              <p className="studio-help">
+                Your editable project is recovered automatically from this browser. No account or
+                cloud storage. Undo history lasts for this session.
+              </p>
+              <Button variant="outline" disabled={!studio.undoLabel || busy} onClick={actions.undo}>
+                <Undo2 /> Undo {studio.undoLabel ?? "edit"}
+              </Button>
+              <Button
+                variant="outline"
+                disabled={!studio.canUndoTake || busy}
+                onClick={actions.undoLastTake}
+              >
+                Undo last take
+              </Button>
+              <Button
+                disabled={busy || !totalHits || studio.exportStatus.state === "rendering"}
+                onClick={() => void download()}
+              >
+                <Download />
+                {studio.exportStatus.state === "rendering" ? "Rendering WAV…" : "Download WAV"}
+              </Button>
+              <p className="studio-help">
+                One song window plus natural sound tails. Different pattern lengths and offsets may
+                make the WAV unsuitable for seamless looping. Export excludes the metronome.
+              </p>
+              <p role="status">
+                {studio.exportStatus.state === "success"
+                  ? "WAV ready · download started"
+                  : studio.exportStatus.state === "error"
+                    ? `WAV export failed. ${studio.exportStatus.error ?? "Try again."}`
+                    : ""}
+              </p>
+              {studio.exportStatus.state === "rendering" && (
+                <progress
+                  aria-label="WAV export progress"
+                  value={studio.exportStatus.progress}
+                  max={1}
+                  className="w-full"
+                />
+              )}
+              <Button
+                variant="danger"
+                disabled={busy}
+                onClick={() =>
+                  confirm(
+                    "Start a new project?",
+                    "This replaces the local Studio draft and clears its undo history. Download your WAV first if you want to keep the mix.",
+                    "New project",
+                    actions.newProject,
+                  )
+                }
+              >
+                New project
+              </Button>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+      <ConfirmDialog
+        open={confirmation !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmation(null);
+        }}
+        title={confirmation?.title ?? "Confirm"}
+        description={confirmation?.description ?? ""}
+        confirmLabel={confirmation?.label ?? "Confirm"}
+        destructive
+        onConfirm={() => confirmation?.run()}
+      />
+    </div>
+  );
+}

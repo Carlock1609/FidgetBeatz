@@ -14,6 +14,8 @@ function createFakeContext() {
     linearRampToValueAtTime: vi.fn(),
   });
   const node = () => ({ connect: vi.fn(), disconnect: vi.fn() });
+  const makeGain = () => ({ ...node(), gain: param() });
+  const gainNodes: ReturnType<typeof makeGain>[] = [];
   const ctx = {
     state: "suspended" as AudioContextState,
     currentTime: 1.5,
@@ -37,7 +39,11 @@ function createFakeContext() {
       attack: param(),
       release: param(),
     }),
-    createGain: () => ({ ...node(), gain: param() }),
+    createGain: () => {
+      const gain = makeGain();
+      gainNodes.push(gain);
+      return gain;
+    },
     createBufferSource: () => {
       const source = {
         ...node(),
@@ -49,7 +55,7 @@ function createFakeContext() {
       return source;
     },
   };
-  return { ctx, started, stopped };
+  return { ctx, started, stopped, gainNodes };
 }
 
 const catalog: Record<string, Sound> = {
@@ -214,5 +220,140 @@ describe("AudioEngine", () => {
     await engine.unlock();
     await engine.preload(["kick"]);
     expect(statuses).toEqual(["kick:loading", "kick:ready"]);
+  });
+});
+
+describe("Studio audio scheduling", () => {
+  it("cancels both future and sounding sources on Stop", async () => {
+    const { engine, fake } = setup();
+    await engine.unlock();
+    await engine.preload(["kick"]);
+    engine.play("kick");
+    engine.play("kick", { when: fake.ctx.currentTime + 1, polyphonic: true });
+    expect(engine.activeVoices).toBe(2);
+    engine.stopAll();
+    expect(fake.stopped).toHaveLength(2);
+    expect(engine.activeVoices).toBe(0);
+  });
+  it("mixes the same choke sound across Studio layers without stealing the other layer", async () => {
+    const { engine, fake } = setup();
+    await engine.unlock();
+    await engine.preload(["hat"]);
+    engine.play("hat", { polyphonic: true });
+    engine.play("hat", { polyphonic: true });
+    expect(fake.stopped).toHaveLength(0);
+    expect(engine.activeVoices).toBe(2);
+  });
+  it("allows an explicit Studio retry after a temporary sound failure", async () => {
+    const { engine, fetchFn } = setup();
+    fetchFn.mockResolvedValueOnce(new Response(null, { status: 503 }));
+    await engine.preload(["kick"]);
+    expect(engine.status("kick")).toBe("error");
+    await engine.preload(["kick"], true);
+    expect(engine.status("kick")).toBe("ready");
+  });
+});
+
+describe("Studio layer buses", () => {
+  it("updates one layer's sounding and future voices through its bus while leaving another layer's tail intact", async () => {
+    const { engine, fake } = setup();
+    await engine.unlock();
+    await engine.preload(["kick", "hat"]);
+    engine.setGroupVolume("drums", 0.7);
+    engine.setGroupVolume("bass", 0.9);
+    engine.play("kick", { groupId: "drums", gain: 0.4, polyphonic: true });
+    engine.play("kick", {
+      groupId: "drums",
+      when: fake.ctx.currentTime + 1,
+      gain: 0.2,
+      polyphonic: true,
+    });
+    engine.play("hat", { groupId: "bass", polyphonic: true });
+    const firstVoice = fake.gainNodes[1]!;
+    const drumsBus = fake.gainNodes[2]!;
+    const secondVoice = fake.gainNodes[3]!;
+    const otherVoice = fake.gainNodes[4]!;
+    const bassBus = fake.gainNodes[5]!;
+    expect(firstVoice.connect).toHaveBeenCalledWith(drumsBus);
+    expect(secondVoice.connect).toHaveBeenCalledWith(drumsBus);
+    expect(otherVoice.connect).toHaveBeenCalledWith(bassBus);
+    expect(firstVoice.gain.value).toBe(0.4);
+    expect(secondVoice.gain.value).toBe(0.2);
+    expect(drumsBus.gain.value).toBe(0.7);
+    expect(bassBus.gain.value).toBe(0.9);
+    engine.setGroupVolume("drums", 0.25);
+    expect(drumsBus.gain.setTargetAtTime).toHaveBeenLastCalledWith(
+      0.25,
+      fake.ctx.currentTime,
+      0.008,
+    );
+    engine.setGroupVolume("drums", 0);
+    expect(drumsBus.gain.setTargetAtTime).toHaveBeenLastCalledWith(0, fake.ctx.currentTime, 0.008);
+    engine.setGroupVolume("drums", 0.8);
+    expect(drumsBus.gain.setTargetAtTime).toHaveBeenLastCalledWith(
+      0.8,
+      fake.ctx.currentTime,
+      0.008,
+    );
+    expect(bassBus.gain.setTargetAtTime).not.toHaveBeenCalled();
+    expect(fake.stopped).toHaveLength(0);
+    expect(fake.started).toHaveLength(3);
+    expect(engine.activeVoices).toBe(3);
+  });
+});
+
+describe("Studio voice priority and group disposal", () => {
+  it("keeps audible notes when dense muted layers exceed the voice cap", async () => {
+    const { engine, fake } = setup(4);
+    await engine.unlock();
+    await engine.preload(["kick", "hat"]);
+    engine.play("kick", { groupId: "audible", polyphonic: true });
+    engine.setGroupVolume("muted", 0);
+    for (let i = 0; i < 40; i++) engine.play("hat", { groupId: "muted", polyphonic: true });
+    const kickBuffer = engine.getBuffer("kick");
+    expect(fake.stopped.length).toBeGreaterThan(0);
+    expect(
+      fake.stopped.every((source) => (source as { buffer: unknown }).buffer !== kickBuffer),
+    ).toBe(true);
+    expect(engine.activeVoices).toBe(4);
+  });
+  it("drops incoming muted or zero-level voices rather than stealing when all active voices are audible", async () => {
+    const { engine, fake } = setup(2);
+    await engine.unlock();
+    await engine.preload(["kick", "hat"]);
+    engine.play("kick", { polyphonic: true });
+    engine.play("hat", { polyphonic: true });
+    engine.setGroupVolume("muted", 0);
+    engine.play("kick", { groupId: "muted", polyphonic: true });
+    engine.play("hat", { gain: 0, polyphonic: true });
+    expect(fake.started).toHaveLength(2);
+    expect(fake.stopped).toHaveLength(0);
+    expect(engine.activeVoices).toBe(2);
+  });
+  it("releases and disconnects only a removed group's bus, and a reused group ID gets a fresh bus", async () => {
+    vi.useFakeTimers();
+    try {
+      const { engine, fake } = setup();
+      await engine.unlock();
+      await engine.preload(["kick", "hat"]);
+      engine.setGroupVolume("removed", 0.3);
+      engine.play("kick", { groupId: "removed", polyphonic: true });
+      const removedBus = fake.gainNodes[2]!;
+      engine.play("hat", { groupId: "retained", polyphonic: true });
+      const retainedBus = fake.gainNodes[4]!;
+      engine.removeGroup("removed");
+      expect(fake.stopped).toHaveLength(1);
+      expect(engine.activeVoices).toBe(1);
+      expect(removedBus.disconnect).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(50);
+      expect(removedBus.disconnect).toHaveBeenCalledOnce();
+      expect(retainedBus.disconnect).not.toHaveBeenCalled();
+      engine.play("kick", { groupId: "removed", polyphonic: true });
+      const newBus = fake.gainNodes[6]!;
+      expect(newBus).not.toBe(removedBus);
+      expect(newBus.gain.value).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

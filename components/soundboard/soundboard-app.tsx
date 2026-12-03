@@ -6,7 +6,8 @@
  */
 import { Minimize2, Volume2, VolumeX } from "lucide-react";
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
-import { useEffect, useRef, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { Studio } from "@/components/studio/studio";
 import { PadEditor } from "@/components/editor/pad-editor";
 import { PresetChips } from "@/components/presets/preset-chips";
 import { ProfileSwitcher } from "@/components/profiles/profile-switcher";
@@ -33,10 +34,25 @@ export function SoundboardApp({ whatsNew }: { whatsNew: string[] }) {
     <MotionConfig reducedMotion="user">
       <AudioEngineProvider>
         <BoardProvider>
-          <Shell whatsNew={whatsNew} />
+          <Workspace whatsNew={whatsNew} />
         </BoardProvider>
       </AudioEngineProvider>
     </MotionConfig>
+  );
+}
+
+function Workspace({ whatsNew }: { whatsNew: string[] }) {
+  const [studio, setStudio] = useState(false);
+  const previous = useRef(studio);
+  useEffect(() => {
+    if (previous.current && !studio)
+      document.querySelector<HTMLButtonElement>("[data-studio-entry]")?.focus();
+    previous.current = studio;
+  }, [studio]);
+  return studio ? (
+    <Studio onExit={() => setStudio(false)} />
+  ) : (
+    <Shell whatsNew={whatsNew} onStudio={() => setStudio(true)} />
   );
 }
 
@@ -108,7 +124,7 @@ function useFocusOnModeChange(editing: boolean, focus: boolean) {
   }, [editing, focus]);
 }
 
-function Shell({ whatsNew }: { whatsNew: string[] }) {
+function Shell({ whatsNew, onStudio }: { whatsNew: string[]; onStudio: () => void }) {
   const state = useBoardState();
   const profile = selectActiveProfile(state);
   const { focus, enter, exit } = useFocusMode();
@@ -137,7 +153,7 @@ function Shell({ whatsNew }: { whatsNew: string[] }) {
             {...chrome}
             className="mx-auto flex w-full max-w-[960px] shrink-0 flex-col gap-2.5 short-landscape:mr-4 short-landscape:w-[300px] short-landscape:overflow-y-auto"
           >
-            {editing ? <EditBar /> : <TopBar onFocus={enter} />}
+            {editing ? <EditBar /> : <TopBar onFocus={enter} onStudio={onStudio} />}
             {!editing && (
               <>
                 <div className="flex h-11 items-center justify-between gap-3">

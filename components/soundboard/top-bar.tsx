@@ -40,13 +40,18 @@ function Wordmark() {
 }
 
 /** Play-mode top bar: wordmark, focus toggle, edit. */
-export function TopBar({ onFocus }: { onFocus: () => void }) {
+export function TopBar({ onFocus, onStudio }: { onFocus: () => void; onStudio?: () => void }) {
   const dispatch = useBoardDispatch();
   const { hydrated } = useBoardState();
   return (
     <div className="flex h-[62px] items-center justify-between">
       <Wordmark />
       <div className="flex items-center gap-1">
+        {onStudio && (
+          <Button variant="ghost" className="px-2 text-xs" onClick={onStudio} data-studio-entry>
+            Studio
+          </Button>
+        )}
         <Button
           variant="ghost"
           size="icon"

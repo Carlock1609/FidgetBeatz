@@ -4,7 +4,7 @@
 
 FidgetBeatz is a mobile-first, browser-based beat-making playground. Tap colorful sound pads, mix overlapping sounds, switch between curated presets, and save up to five personal soundboards — no account, no install, no musical experience required.
 
-> **Project status:** Phase 1 implemented (v0.1.0, 2026-10-18). Every script in the table below has been run. Still open: real-device audio testing (iOS Safari / Android Chrome), the first deployment (Vercel for the app, a Cloudflare Worker for stats; steps in [docs/deployment.md](docs/deployment.md)), and the Figma pass — see [docs/roadmap.md](docs/roadmap.md).
+> **Project status:** Phase 1 implemented; Studio implemented on `codex/studio-layering-design` (2026-12-02). Real-device audio testing (iOS Safari / Android Chrome) remains open. See [Studio behavior and validation](docs/studio-runtime.md), [deployment follow-ups](docs/deployment.md), and [roadmap](docs/roadmap.md).
 
 ---
 
@@ -19,7 +19,7 @@ FidgetBeatz is a mobile-first, browser-based beat-making playground. Tap colorfu
 - **Live stats + version** — "visitors now", total page visits, and the app version in the footer.
 - **Near-zero running cost** — 103 bundled sounds, synthesized in-house and released CC0 ([ADR 0008](docs/decisions/0008-synthesized-sound-library.md)), played through the Web Audio API. No database, no auth, no paid APIs; the only external service is a small free visitor counter (ADR 0006).
 
-Coming in Phase 2: a **layer mixer** (record up to 8 loop layers, then save and download as WAV). Later: guided song mode, accounts, cloud sync, sharing. See [docs/roadmap.md](docs/roadmap.md).
+**Studio:** choose Studio from the soundboard to record independently repeating layers, add another preset, mix, edit hit volumes and download a WAV. New takes start on a bar after your count-in; Finish loop commits at the next bar. Editable drafts recover in this browser. The initial limits are 30 layers and a 60-second song window. See the [recording, recovery and export rules](docs/studio-runtime.md). Real-phone audio validation remains open. Later phases cover accounts/community and custom sounds; guided play remains on hold.
 
 **Design:** the published Figma file is linked in [docs/figma-handoff.md](docs/figma-handoff.md).
 

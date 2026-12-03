@@ -5,7 +5,7 @@
  * AudioBufferSourceNode per hit. `play()` is synchronous so the tap path never waits on a
  * promise. Framework-free so it can be unit-tested with a fake context and reused by Phase 2.
  *
- * Graph: source → voiceGain(sound.gain × opts.gain) → masterGain → limiter → destination
+ * Graph: source → voiceGain(sound.gain × opts.gain) → optional layer bus → masterGain → limiter → destination
  */
 import type { Sound, SoundId } from "@/types";
 
@@ -19,6 +19,10 @@ export type EngineEvent =
 export interface PlayOptions {
   /** Start time in AudioContext seconds; omitted = now. Reserved for Phase 2 scheduling. */
   when?: number;
+  /** Studio layers mix independently, including identical catalog sounds. */
+  polyphonic?: boolean;
+  /** Optional Studio layer bus; gain/mute updates affect current and scheduled voices. */
+  groupId?: string;
   /** Extra gain multiplier for this hit (0–2). */
   gain?: number;
   /** Grid position, forwarded on the trigger event for the sound display. */
@@ -44,6 +48,8 @@ export interface AudioEngineOptions {
 
 interface Voice {
   soundId: SoundId;
+  groupId?: string;
+  level: number;
   source: AudioBufferSourceNode;
   gain: GainNode;
 }
@@ -88,6 +94,8 @@ export class AudioEngine {
   private master: GainNode | null = null;
   private unsupported = false;
   private masterVolume = 0.9;
+  private groupVolumes = new Map<string, number>();
+  private groupNodes = new Map<string, GainNode>();
 
   /** Raw file bytes, fetched before the context exists so decoding can start immediately. */
   private bytes = new Map<SoundId, Promise<ArrayBuffer | null>>();
@@ -95,6 +103,7 @@ export class AudioEngine {
   private decoding = new Map<SoundId, Promise<void>>();
   private statuses = new Map<SoundId, SoundStatus>();
   private voices: Voice[] = [];
+  private clicks = new Set<OscillatorNode>();
   private listeners = new Set<(event: EngineEvent) => void>();
   private warned = new Set<SoundId>();
 
@@ -148,8 +157,16 @@ export class AudioEngine {
    * Fetches and (once a context exists) decodes the given sounds. Never rejects: failures are
    * recorded per sound as status `error`. Already loaded or loading sounds are skipped.
    */
-  async preload(ids: Iterable<SoundId>): Promise<void> {
-    await Promise.all([...new Set(ids)].map((id) => this.load(id)));
+  async preload(ids: Iterable<SoundId>, retryFailures = false): Promise<void> {
+    const unique = [...new Set(ids)];
+    if (retryFailures)
+      for (const id of unique) {
+        if (this.status(id) !== "error") continue;
+        this.bytes.delete(id);
+        this.decoding.delete(id);
+        this.statuses.delete(id);
+      }
+    await Promise.all(unique.map((id) => this.load(id)));
   }
 
   /**
@@ -170,6 +187,40 @@ export class AudioEngine {
       return;
     }
     this.startVoice(ctx, this.master, id, buffer, opts);
+  }
+
+  /** Cancel sounding and scheduled sources, including metronome clicks. */
+  stopAll(): void {
+    if (this.ctx) for (const voice of [...this.voices]) this.release(voice, this.ctx);
+    for (const click of this.clicks) {
+      try {
+        click.stop();
+      } catch {
+        /* already ended */
+      }
+    }
+    this.clicks.clear();
+  }
+
+  /** A short click on the same audio clock and listening bus as the pads. */
+  click(when: number, accent: boolean, volume: number): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.master) return;
+    const oscillator = ctx.createOscillator();
+    const gain = ctx.createGain();
+    oscillator.frequency.value = accent ? 1200 : 800;
+    gain.gain.setValueAtTime(Math.max(0, volume) * 0.2, when);
+    gain.gain.exponentialRampToValueAtTime(0.001, when + 0.035);
+    oscillator.connect(gain);
+    gain.connect(this.master);
+    this.clicks.add(oscillator);
+    oscillator.onended = () => {
+      this.clicks.delete(oscillator);
+      oscillator.disconnect();
+      gain.disconnect();
+    };
+    oscillator.start(when);
+    oscillator.stop(when + 0.04);
   }
 
   /** Current load status of a sound. */
@@ -194,6 +245,38 @@ export class AudioEngine {
     if (this.ctx && this.master) {
       this.master.gain.setTargetAtTime(this.masterVolume, this.ctx.currentTime, 0.02);
     }
+  }
+
+  /** Adjust one layer bus without cancelling any voice or changing other layers' tails. */
+  setGroupVolume(groupId: string, volume: number): void {
+    const bounded = Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : 0;
+    if (this.groupVolumes.get(groupId) === bounded) return;
+    this.groupVolumes.set(groupId, bounded);
+    const node = this.groupNodes.get(groupId);
+    if (node && this.ctx) node.gain.setTargetAtTime(bounded, this.ctx.currentTime, RELEASE_SECONDS);
+  }
+
+  /** Release only this group's voices, then disconnect its bus after their short fade. */
+  removeGroup(groupId: string): void {
+    if (this.ctx)
+      for (const voice of [...this.voices]) {
+        if (voice.groupId === groupId) this.release(voice, this.ctx);
+      }
+    const node = this.groupNodes.get(groupId);
+    this.groupNodes.delete(groupId);
+    this.groupVolumes.delete(groupId);
+    if (node) setTimeout(() => node.disconnect(), 50);
+  }
+
+  private groupDestination(groupId: string, ctx: AudioContext, master: GainNode): GainNode {
+    let node = this.groupNodes.get(groupId);
+    if (!node) {
+      node = ctx.createGain();
+      node.gain.value = this.groupVolumes.get(groupId) ?? 1;
+      node.connect(master);
+      this.groupNodes.set(groupId, node);
+    }
+    return node;
   }
 
   /** Suspends audio while the page is hidden and resumes when it returns. */
@@ -320,24 +403,30 @@ export class AudioEngine {
     const sound = this.resolveSound(id);
     const when = opts.when ?? 0;
 
-    if (sound?.playMode === "choke") {
+    if (!opts.polyphonic && sound?.playMode === "choke") {
       for (const voice of this.voices.filter((v) => v.soundId === id)) this.release(voice, ctx);
     }
+    const level = (sound?.gain ?? 1) * (opts.gain ?? 1);
+    const isSilent = (voiceLevel: number, groupId?: string) =>
+      voiceLevel <= 0 || (groupId !== undefined && this.groupVolumes.get(groupId) === 0);
     while (this.voices.length >= this.maxVoices) {
-      const oldest = this.voices[0];
-      if (!oldest) break;
-      this.release(oldest, ctx);
+      const silent = this.voices.find((voice) => isSilent(voice.level, voice.groupId));
+      // An inaudible queued source must never steal a useful sounding/scheduled voice.
+      if (!silent && isSilent(level, opts.groupId)) return;
+      const victim = silent ?? this.voices[0];
+      if (!victim) break;
+      this.release(victim, ctx);
     }
 
     const source = ctx.createBufferSource();
     source.buffer = buffer;
     const gain = ctx.createGain();
-    gain.gain.value = (sound?.gain ?? 1) * (opts.gain ?? 1);
+    gain.gain.value = level;
     source.connect(gain);
-    gain.connect(master);
+    gain.connect(opts.groupId ? this.groupDestination(opts.groupId, ctx, master) : master);
     source.start(when);
 
-    const voice: Voice = { soundId: id, source, gain };
+    const voice: Voice = { soundId: id, groupId: opts.groupId, level, source, gain };
     this.voices.push(voice);
     source.onended = () => this.cleanup(voice);
 
