@@ -1,8 +1,10 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
+import type { StoredState } from "@/types";
 
 const STUDIO_KEY = "fidgetbeatz:studio:v1";
+const SOUNDBOARD_KEY = "fidgetbeatz:v1";
 
 type SavedProject = {
   version: number;
@@ -15,15 +17,24 @@ type SavedProject = {
     patternLength: number;
     volume: number;
     muted: boolean;
-    pads: Array<{ id: string; soundId: string; label: string; color: string; volume: number }>;
+    columns?: { base: number; md?: number; lg?: number };
+    pads: Array<{
+      id: string;
+      soundId: string | null;
+      label: string;
+      color: string;
+      volume: number;
+    }>;
     hits: Array<{ id: string; soundId: string; time: number; volume: number }>;
   }>;
 };
 
+/** Read the committed editable draft without relying on transient React presentation state. */
 async function savedProject(page: Page): Promise<SavedProject> {
   return page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), STUDIO_KEY);
 }
 
+/** Construct valid independent patterns, including coincident hits with different identities. */
 function seededProject(layerCount = 1, fullPads = false) {
   return {
     version: 1,
@@ -92,6 +103,7 @@ function seededProject(layerCount = 1, fullPads = false) {
   };
 }
 
+/** Install an isolated draft once so reload and navigation tests exercise real recovery. */
 async function seedProject(page: Page, layerCount = 1, fullPads = false) {
   await page.addInitScript(
     ({ key, project }) => {
@@ -104,20 +116,93 @@ async function seedProject(page: Page, layerCount = 1, fullPads = false) {
   );
 }
 
+/** Read the saved soundboard configuration independently from the Studio draft. */
+async function savedSoundboard(page: Page): Promise<StoredState | null> {
+  return page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), SOUNDBOARD_KEY);
+}
+
+/** Seed a full profile, optionally with a missing sound, for explicit snapshot and recovery checks. */
+async function seedCustomSoundboard(page: Page, missingSound = false) {
+  const board: StoredState = {
+    version: 1,
+    activeProfileId: "qa-custom-board",
+    profiles: [
+      {
+        id: "qa-custom-board",
+        name: "QA custom board",
+        basePresetId: "classic-drums",
+        columns: { base: 3, md: 4 },
+        updatedAt: "2026-12-03T00:00:00.000Z",
+        pads: Array.from({ length: 24 }, (_, index) => ({
+          id: `board-pad-${index}`,
+          soundId:
+            missingSound && index === 0
+              ? "missing-profile-sound"
+              : index === 23
+                ? null
+                : index % 2
+                  ? "snare-crisp-01"
+                  : "kick-punchy-01",
+          label: `Custom ${index + 1}`,
+          color: index % 2 ? "violet" : "cyan",
+          volume: index === 0 ? 2 : 0.7,
+        })),
+      },
+    ],
+    settings: { masterVolume: 0.9, focusMode: false, focusLevelLine: false },
+  };
+  await page.addInitScript(
+    ({ key, board }) => {
+      if (!sessionStorage.getItem("qa-board-seeded")) {
+        localStorage.setItem(key, JSON.stringify(board));
+        sessionStorage.setItem("qa-board-seeded", "1");
+      }
+    },
+    { key: SOUNDBOARD_KEY, board },
+  );
+  return board;
+}
+
+/** Check the actual primary hit areas, including disabled Play on an empty draft. */
+async function expectPrimaryTransport(page: Page, recordName: "Record" | "Add hits") {
+  for (const button of [
+    page.getByRole("button", { name: /^(Play|Stop)$/ }),
+    page.getByRole("button", { name: recordName, exact: true }),
+  ]) {
+    await button.scrollIntoViewIfNeeded();
+    await expect(button).toBeInViewport();
+    const bounds = await button.boundingBox();
+    expect(bounds!.width).toBeGreaterThanOrEqual(52);
+    expect(bounds!.height).toBeGreaterThanOrEqual(52);
+  }
+}
+
+/** Navigate through the shared workspace controls and assert the active recording surface. */
 async function openStudio(page: Page) {
   await page.route(/^(?!http:\/\/localhost:4173).*/, (route) => route.abort());
   await page.goto("/");
-  await page.getByRole("button", { name: "Studio", exact: true }).click();
+  const navigation = page.getByRole("navigation", { name: "Workspaces", exact: true });
+  await expect(navigation.getByRole("button", { name: "Soundboard", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await navigation.getByRole("button", { name: "Studio", exact: true }).click();
+  await expect(navigation.getByRole("button", { name: "Studio", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   await expect(page.getByTestId("studio")).toBeVisible();
   await expect(page.getByTestId("studio-pad").first()).toBeVisible();
 }
 
+/** Change count-in through its accessible settings control without changing capture state. */
 async function timing(page: Page, countIn: string) {
   await page.getByRole("button", { name: /Timing settings$/ }).click();
   await page.getByLabel("Count-in", { exact: true }).selectOption(countIn);
   await page.keyboard.press("Escape");
 }
 
+/** Record a real trigger, then await the next-bar commit rather than sleeping for a guessed duration. */
 async function recordOneHit(page: Page) {
   await timing(page, "0");
   await page.getByRole("button", { name: "Record", exact: true }).click();
@@ -136,12 +221,12 @@ async function recordOneHit(page: Page) {
 test("idle audition and view changes preserve the empty project", async ({ page }) => {
   await openStudio(page);
   await page.getByTestId("studio-pad").first().click();
-  await page.getByRole("button", { name: /Expand layer timeline$/ }).click();
+  await page.getByRole("button", { name: "Layers", exact: true }).click();
   await expect(page.getByTestId("layer-row")).toHaveCount(1);
   await page.getByRole("button", { name: "Edit hits", exact: true }).click();
   await expect(page.getByTestId("hit-row")).toHaveCount(0);
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Return to pads" }).first().click();
+  await page.getByRole("button", { name: "Pads", exact: true }).click();
   await expect(page.getByRole("button", { name: "Record", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Soundboard", exact: true }).click();
   await expect(page.getByTestId("pad")).toHaveCount(12);
@@ -160,7 +245,7 @@ test("count-in can be canceled without recording audition hits", async ({ page }
   await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeEnabled();
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await expect(page.getByRole("button", { name: "Record", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: /Expand layer timeline$/ }).click();
+  await page.getByRole("button", { name: "Layers", exact: true }).click();
   await page.getByRole("button", { name: "Edit hits", exact: true }).click();
   await expect(page.getByTestId("hit-row")).toHaveCount(0);
 });
@@ -171,12 +256,12 @@ test("record, finish, recover locally and export a real WAV while listening is m
   await openStudio(page);
   await recordOneHit(page);
   await page.getByRole("button", { name: "Stop", exact: true }).click();
-  await page.getByRole("button", { name: /Expand layer timeline$/ }).click();
+  await page.getByRole("button", { name: "Layers", exact: true }).click();
   await page.getByRole("button", { name: "Edit hits", exact: true }).click();
   await expect(page.getByTestId("hit-row")).toHaveCount(1);
   await page.reload();
   await page.getByRole("button", { name: "Studio", exact: true }).click();
-  await page.getByRole("button", { name: /Expand layer timeline$/ }).click();
+  await page.getByRole("button", { name: "Layers", exact: true }).click();
   await page.getByRole("button", { name: "Edit hits", exact: true }).click();
   await expect(page.getByTestId("hit-row")).toHaveCount(1);
   await page.keyboard.press("Escape");
@@ -205,7 +290,7 @@ test("Undo last take recovers the layer before a recording", async ({ page }) =>
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await page.getByRole("button", { name: "Undo last take", exact: true }).click();
   await expect(page.getByRole("button", { name: "Record", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: /Expand layer timeline$/ }).click();
+  await page.getByRole("button", { name: "Layers", exact: true }).click();
   await page.getByRole("button", { name: "Edit hits", exact: true }).click();
   await expect(page.getByTestId("hit-row")).toHaveCount(0);
 });
@@ -213,18 +298,34 @@ test("Undo last take recovers the layer before a recording", async ({ page }) =>
 test("Studio controls remain reachable in portrait and landscape", async ({ page }) => {
   await openStudio(page);
   for (const viewport of [
-    { width: 390, height: 844 },
-    { width: 844, height: 390 },
+    { width: 393, height: 844 },
+    { width: 852, height: 393 },
+    { width: 1280, height: 720 },
   ]) {
     await page.setViewportSize(viewport);
-    await expect(page.getByRole("button", { name: "Record", exact: true })).toBeInViewport();
+    await expectPrimaryTransport(page, "Record");
     await page.getByTestId("studio-pad").last().scrollIntoViewIfNeeded();
     const bounds = await page.getByTestId("studio-pad").last().boundingBox();
     expect(bounds?.width).toBeGreaterThanOrEqual(64);
     expect(bounds?.height).toBeGreaterThanOrEqual(64);
+    // Recording must stay operable while playing the lower rows, not require leaving the pads.
+    await expect(page.getByRole("button", { name: /^(Play|Stop)$/ })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("button", { name: "Record", exact: true })).toBeInViewport({
+      ratio: 1,
+    });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
+  }
+  await recordOneHit(page);
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  for (const viewport of [
+    { width: 393, height: 844 },
+    { width: 852, height: 393 },
+    { width: 1280, height: 720 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await expectPrimaryTransport(page, "Add hits");
   }
 });
 
@@ -247,7 +348,7 @@ test("Studio and settings pass accessibility checks", async ({ page }) => {
   await page.getByRole("button", { name: /Timing settings$/ }).click();
   await audit();
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: /Expand layer timeline$/ }).click();
+  await page.getByRole("button", { name: "Layers", exact: true }).click();
   await audit();
   await page.getByRole("button", { name: "Edit hits", exact: true }).click();
   await page.getByText("Timing correction", { exact: true }).click();
@@ -257,10 +358,14 @@ test("Studio and settings pass accessibility checks", async ({ page }) => {
 test("30 layers scroll without hiding transport or collapsing pad targets", async ({ page }) => {
   await seedProject(page, 30);
   await openStudio(page);
-  await page.getByRole("button", { name: /Expand layer timeline$/ }).click();
+  await page.getByRole("button", { name: "Layers", exact: true }).click();
   await expect(page.getByTestId("layer-row")).toHaveCount(30);
   await page.getByTestId("layer-row").last().scrollIntoViewIfNeeded();
   await expect(page.getByTestId("layer-row").last()).toBeInViewport();
+  await expect(page.getByRole("button", { name: "Pads", exact: true })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Pads", exact: true })).toBeInViewport({
+    ratio: 1,
+  });
   await expect(page.getByRole("button", { name: "Play", exact: true })).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect((await savedProject(page)).layers).toHaveLength(30);
@@ -275,7 +380,7 @@ test("a damaged local Studio draft is reported and preserved", async ({ page }) 
     page.getByText(/local draft.*unavailable|draft.*damaged|recovery.*unavailable/i),
   ).toBeVisible();
   await page.getByTestId("studio-pad").first().click();
-  await page.getByRole("button", { name: /Expand layer timeline$/ }).click();
+  await page.getByRole("button", { name: "Layers", exact: true }).click();
   expect(await page.evaluate((key) => localStorage.getItem(key), STUDIO_KEY)).toBe(
     "{damaged Studio draft",
   );
@@ -347,7 +452,7 @@ test("overlapping hits retain identity; volume editing, deletion and Undo affect
 }) => {
   await seedProject(page);
   await openStudio(page);
-  await page.getByRole("button", { name: /Expand layer timeline$/ }).click();
+  await page.getByRole("button", { name: "Layers", exact: true }).click();
   await page.getByRole("button", { name: "Edit hits", exact: true }).click();
   await expect(page.getByTestId("hit-row")).toHaveCount(2);
   await page.getByTestId("hit-row").first().click();
@@ -386,6 +491,7 @@ test("a later take starts at the next bar with its own offset and preserves reco
   const original = (await savedProject(page)).layers[0]!;
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await page.getByRole("button", { name: "+ Layer", exact: true }).click();
+  await page.getByRole("combobox", { name: "Layer source", exact: true }).selectOption("presets");
   await page.getByLabel("Soundboard preset", { exact: true }).selectOption("bass");
   await page.getByRole("button", { name: "Create layer", exact: true }).click();
   await page.getByRole("button", { name: "Record", exact: true }).click();
@@ -434,7 +540,7 @@ test("pad default volume affects future hits while recorded hit volumes stay unc
   expect((await savedProject(page)).layers[0]!.hits.map((hit) => hit.volume)).toEqual([
     0.8, 0.6, 0.3,
   ]);
-  await page.getByRole("button", { name: /Expand layer timeline$/ }).click();
+  await page.getByRole("button", { name: "Layers", exact: true }).click();
   await page.getByRole("spinbutton", { name: "Exact layer volume percentage" }).fill("40");
   await page.getByRole("checkbox", { name: "Mute layer", exact: true }).check();
   const mixed = (await savedProject(page)).layers[0]!;
@@ -521,7 +627,7 @@ test("WAV rendering failure is visible and the editable draft survives", async (
   expect((await savedProject(page)).layers).toEqual(original);
 });
 
-test("capture Studio Pads and Layers at portrait, landscape and desktop sizes", async ({
+test("capture Soundboard and Studio views at portrait, landscape and desktop sizes", async ({
   page,
   browserName,
 }, testInfo) => {
@@ -531,22 +637,33 @@ test("capture Studio Pads and Layers at portrait, landscape and desktop sizes", 
   );
   await seedProject(page, 2, true);
   await openStudio(page);
+  // An intentionally hidden form label also detects a missing Tailwind utility pipeline.
   expect(
-    (await page.getByRole("heading", { name: "FidgetBeatz Studio", exact: true }).boundingBox())!
-      .width,
+    (await page.locator('label[for="studio-layer-select"]').boundingBox())!.width,
   ).toBeLessThanOrEqual(1);
   for (const [name, viewport] of [
-    ["portrait", { width: 390, height: 844 }],
-    ["landscape", { width: 844, height: 390 }],
+    ["portrait", { width: 393, height: 844 }],
+    ["landscape", { width: 852, height: 393 }],
     ["desktop", { width: 1440, height: 1000 }],
   ] as const) {
     await page.setViewportSize(viewport);
     await page.getByTestId("studio-pad").first().scrollIntoViewIfNeeded();
     await page.screenshot({ path: `/tmp/fidgetbeatz-studio-${name}-pads.png`, fullPage: true });
-    await page.getByRole("button", { name: /Expand layer timeline$/ }).click();
+    await page.getByRole("button", { name: "Layers", exact: true }).click();
     await page.getByTestId("layer-row").first().scrollIntoViewIfNeeded();
     await page.screenshot({ path: `/tmp/fidgetbeatz-studio-${name}-layers.png`, fullPage: true });
-    await page.getByRole("button", { name: "Return to pads" }).first().click();
+    await page.getByRole("button", { name: "Pads", exact: true }).click();
+  }
+  await page.getByRole("button", { name: "Soundboard", exact: true }).click();
+  await expect(page.getByTestId("pad")).toHaveCount(12);
+  for (const [name, viewport] of [
+    ["portrait", { width: 393, height: 844 }],
+    ["landscape", { width: 852, height: 393 }],
+    ["desktop", { width: 1440, height: 1000 }],
+  ] as const) {
+    await page.setViewportSize(viewport);
+    await page.getByTestId("pad").first().scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `/tmp/fidgetbeatz-soundboard-${name}.png`, fullPage: true });
   }
 });
 
@@ -575,4 +692,251 @@ test("changing a layer's pad preset and pad color preserves recorded sound snaps
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("studio-pad").first()).toHaveAttribute("data-color", "cyan");
   expect((await savedProject(page)).layers[0]!.hits).toEqual(originalHits);
+});
+
+test("workspace navigation preserves saved profiles and auditions never record Studio events", async ({
+  page,
+}) => {
+  await seedProject(page);
+  await page.route(/^(?!http:\/\/localhost:4173).*/, (route) => route.abort());
+  await page.goto("/");
+  await expect(page.getByTestId("pad")).toHaveCount(12);
+  await expect(page.getByRole("button", { name: /^(Record|Add hits|Finish loop)$/ })).toHaveCount(
+    0,
+  );
+  const original = await savedProject(page);
+  const navigation = page.getByRole("navigation", { name: "Workspaces", exact: true });
+  await expect(navigation.getByRole("button", { name: "Soundboard", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.getByRole("button", { name: /^Profile:/ }).click();
+  await page.getByRole("menuitemradio", { name: "My Synthwave", exact: true }).click();
+  await page.getByRole("button", { name: "Edit pads", exact: true }).click();
+  await page.getByRole("button", { name: "Add pad", exact: true }).click();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByTestId("pad")).toHaveCount(17);
+  // Board persistence is debounced; wait for the saved edit, not merely the updated grid.
+  await expect
+    .poll(async () => {
+      const board = await savedSoundboard(page);
+      return board?.profiles.find((profile) => profile.id === board.activeProfileId)?.pads.length;
+    })
+    .toBe(17);
+  const board = (await savedSoundboard(page))!;
+  const profile = board.profiles.find((p) => p.id === board.activeProfileId)!;
+  await page
+    .getByTestId("pad")
+    .first()
+    .dispatchEvent("pointerdown", { pointerType: "touch", button: 0 });
+  await expect(page.getByTestId("sound-display")).toHaveAttribute(
+    "data-last-sound",
+    profile.pads[0]!.soundId!,
+  );
+  expect(await savedProject(page)).toEqual(original);
+  await navigation.getByRole("button", { name: "Studio", exact: true }).click();
+  await expect(navigation.getByRole("button", { name: "Studio", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.getByTestId("studio-pad")).toHaveCount(1);
+  expect(await savedProject(page)).toEqual(original);
+  await navigation.getByRole("button", { name: "Soundboard", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Profile: My Synthwave", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByTestId("pad")).toHaveCount(17);
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Profile: My Synthwave", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByTestId("pad")).toHaveCount(17);
+  expect(await savedProject(page)).toEqual(original);
+});
+
+test("Layers exposes exactly one Pads return control while view changes preserve the project", async ({
+  page,
+}) => {
+  await seedProject(page, 2, true);
+  await openStudio(page);
+  const original = await savedProject(page);
+  for (const viewport of [
+    { width: 393, height: 844 },
+    { width: 852, height: 393 },
+    { width: 1280, height: 720 },
+  ]) {
+    await page.setViewportSize(viewport);
+    const view = page.getByRole("navigation", { name: "Studio view", exact: true });
+    await expect(view.getByRole("button", { name: "Pads", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await view.getByRole("button", { name: "Layers", exact: true }).click();
+    await expect(view.getByRole("button", { name: "Layers", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    const back = page.getByRole("button", { name: "Pads", exact: true });
+    await expect(back).toHaveCount(1);
+    await expect(page.getByRole("button", { name: /Return to pads/i })).toHaveCount(0);
+    await back.scrollIntoViewIfNeeded();
+    await expect(back).toBeInViewport();
+    await back.click();
+    await expect(view.getByRole("button", { name: "Pads", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(await savedProject(page)).toEqual(original);
+  }
+});
+
+test("a saved 24-pad soundboard imports explicitly with gain snapshots independent of later edits", async ({
+  page,
+}, testInfo) => {
+  await seedProject(page);
+  const board = await seedCustomSoundboard(page);
+  await openStudio(page);
+  expect((await savedProject(page)).layers).toHaveLength(1);
+  await page.getByRole("button", { name: "+ Layer", exact: true }).click();
+  await expect(page.getByRole("combobox", { name: "Layer source", exact: true })).toHaveValue(
+    "profiles",
+  );
+  expect((await savedProject(page)).layers).toHaveLength(1);
+  await page
+    .getByRole("combobox", { name: "Layer source", exact: true })
+    .selectOption({ label: "Saved soundboards" });
+  await page
+    .getByRole("combobox", { name: "Saved soundboard", exact: true })
+    .selectOption(board.activeProfileId);
+  await page.getByRole("button", { name: "Create layer", exact: true }).click();
+  await expect(page.getByTestId("studio-pad")).toHaveCount(24);
+  // Capture actual scroll ownership at the release pad limit for the independent layout review.
+  await page.getByTestId("studio-pad").last().scrollIntoViewIfNeeded();
+  const geometry = {
+    viewport: page.viewportSize(),
+    play: await page.getByRole("button", { name: "Play", exact: true }).boundingBox(),
+    record: await page.getByRole("button", { name: "Record", exact: true }).boundingBox(),
+    scrolling: await page.getByTestId("studio").evaluate((root) =>
+      [root, ...root.querySelectorAll("*")]
+        .filter((element) => element.scrollTop > 0)
+        .map((element) => ({
+          className: element.className,
+          scrollTop: element.scrollTop,
+          clientHeight: element.clientHeight,
+          scrollHeight: element.scrollHeight,
+        })),
+    ),
+  };
+  await testInfo.attach("24-pad-transport-geometry", {
+    body: JSON.stringify(geometry, null, 2),
+    contentType: "application/json",
+  });
+  await page.screenshot({
+    path: `/tmp/fidgetbeatz-studio-${testInfo.project.name}-24pads-scroll.png`,
+    fullPage: true,
+  });
+  console.log("24-PAD TRANSPORT", JSON.stringify({ project: testInfo.project.name, ...geometry }));
+  await expect(page.getByRole("button", { name: "Play", exact: true })).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(page.getByRole("button", { name: "Record", exact: true })).toBeInViewport({
+    ratio: 1,
+  });
+  const copiedPads = (await savedProject(page)).layers[1]!.pads;
+  const configuration = (pad: {
+    soundId: string | null;
+    label: string;
+    color: string;
+    volume?: number;
+  }) => ({ soundId: pad.soundId, label: pad.label, color: pad.color, volume: pad.volume });
+  expect(copiedPads.map(configuration)).toEqual(board.profiles[0]!.pads.map(configuration));
+  expect((await savedProject(page)).layers[1]!.columns).toEqual(board.profiles[0]!.columns);
+  await page.getByRole("button", { name: /^Layer menu/ }).click();
+  await page.getByRole("button", { name: "Default pad volume", exact: true }).click();
+  const padGain = page.getByRole("spinbutton", {
+    name: "Exact custom 1 default volume percentage",
+    exact: true,
+  });
+  await expect(padGain).toHaveValue("200");
+  await expect(padGain).toHaveAttribute("max", "200");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Record", exact: true }).click();
+  await expect(page.getByTestId("studio-status")).toContainText(/recording/i);
+  await page
+    .getByTestId("studio-pad")
+    .first()
+    .dispatchEvent("pointerdown", { pointerType: "touch", button: 0 });
+  await page.getByTestId("studio-pad").nth(22).scrollIntoViewIfNeeded();
+  await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(page.getByRole("button", { name: "Finish loop", exact: true })).toBeInViewport({
+    ratio: 1,
+  });
+  await page
+    .getByTestId("studio-pad")
+    .nth(22)
+    .dispatchEvent("pointerdown", { pointerType: "touch", button: 0 });
+  await page.getByRole("button", { name: "Finish loop", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Add hits", exact: true })).toBeVisible({
+    timeout: 5000,
+  });
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  const imported = (await savedProject(page)).layers[1]!;
+  expect(imported.hits[0]!.volume).toBe(2);
+  expect(imported.hits[0]!.soundId).toBe("kick-punchy-01");
+  await page.getByRole("button", { name: "Layers", exact: true }).click();
+  await page.getByRole("button", { name: "Edit hits", exact: true }).click();
+  const hitGain = page.getByRole("spinbutton", {
+    name: "Exact individual hit volume percentage",
+    exact: true,
+  });
+  await expect(hitGain).toHaveValue("200");
+  await expect(hitGain).toHaveAttribute("max", "200");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Soundboard", exact: true }).click();
+  await expect(page.getByTestId("pad")).toHaveCount(24);
+  await page.getByRole("button", { name: "Edit pads", exact: true }).click();
+  await page.getByTestId("edit-pad").first().click();
+  const gain = page.getByRole("slider", { name: "Pad volume", exact: true });
+  await gain.focus();
+  await gain.press("Home");
+  await gain.press("ArrowRight");
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect
+    .poll(async () => {
+      const edited = await savedSoundboard(page);
+      return edited?.profiles.find((profile) => profile.id === board.activeProfileId)?.pads[0]
+        ?.volume;
+    })
+    .toBe(0.01);
+  await page.getByRole("button", { name: "Studio", exact: true }).click();
+  expect((await savedProject(page)).layers[1]).toEqual(imported);
+});
+
+test("unavailable sounds reject a saved-board import without damaging Studio recovery", async ({
+  page,
+}) => {
+  await seedProject(page);
+  const board = await seedCustomSoundboard(page, true);
+  await openStudio(page);
+  const original = await savedProject(page);
+  await page.getByRole("button", { name: "+ Layer", exact: true }).click();
+  await page
+    .getByRole("combobox", { name: "Saved soundboard", exact: true })
+    .selectOption(board.activeProfileId);
+  await page.getByRole("button", { name: "Create layer", exact: true }).click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "This soundboard has unavailable sounds" }),
+  ).toBeVisible();
+  expect(await savedProject(page)).toEqual(original);
+  await page.reload();
+  await page.getByRole("button", { name: "Studio", exact: true }).click();
+  await expect(page.getByTestId("studio")).toBeVisible();
+  expect(await savedProject(page)).toEqual(original);
+  await expect(
+    page.getByRole("alert").filter({ hasText: /damaged|unsupported|recovery is unavailable/i }),
+  ).toHaveCount(0);
 });

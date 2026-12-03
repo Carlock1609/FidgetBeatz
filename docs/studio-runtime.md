@@ -2,6 +2,14 @@
 
 Implemented on `codex/studio-layering-design` following the December 2, 2026 Studio request. The latest next-bar requirement supersedes older cycle-start wording in the discovery brief.
 
+## Shared Soundboard / Studio flow — December 3 UI revision
+
+Both workspaces share one neutral identity, visual palette and prominent Soundboard / Studio navigation. Soundboard is for saved pad-profile setup, editing and audition; it does not capture hits. Studio is for recording, layering and export. Navigation alone never starts a take or changes recorded material. The Studio transport emphasizes Play/Stop and Record/Add hits with larger labeled controls, and one persistent Pads / Layers switch replaces the former duplicate return links.
+
+Add a layer defaults to saved soundboards, with shipped presets available as a separate source choice. Import is explicit and always creates a new layer; it preserves all saved pad slots/order, labels, colors, sound IDs, layout and volume. It copies the saved profile rather than unsaved editor drafts. Copied pads have new identities and independent settings, so later profile edits/deletion cannot change that layer or its hits. An unavailable sound rejects the import before committing or writing recovery data; the previous project stays intact.
+
+Pad and individual-hit gains now support 0–200%, matching soundboard profiles without silent conversion. Layer and monitoring gains remain 0–100%. Optional source-name/layout metadata is additive to the version-1 draft schema; older valid drafts remain readable. Changing the copied layer's pad preset resets that future-pad provenance/layout while preserving recorded hits. The original recording/phase/export rules below remain in effect.
+
 ## Clock, start and finish
 
 Studio uses the Web Audio clock with a short lookahead for playback and a separate presentation timer. All patterns share one tempo and a monotonic transport origin. The song ruler shows the longest nonempty pattern; wrapping that ruler never resets a shorter pattern's phase. A three-bar pattern under an eight-bar pattern therefore continues its own phase across the displayed song boundary. Layer phase is `(transport time − offset) modulo pattern length`; offsets are stored in seconds and normalized into the source pattern.
@@ -40,3 +48,11 @@ Desktop browser automation and unit tests validate these contracts. Physical-dev
 - Full Playwright suite against integrated build `b4fa333`: 131 passed, 16 expected skips, zero failures across mobile Chromium, mobile WebKit and desktop Chromium. This includes 55 Studio checks and 76 soundboard regressions. Skips are device-specific cases on inapplicable projects and redundant screenshot cases.
 - Browser checks cover count-in/cancellation, next-bar starts under an eight-bar background loop, actual scheduled three-/eight-bar phase continuity, hit identity/correction/undo, pad/hit/layer/master gain semantics, preset/color/rename preservation, safe replacement/clear, interruption, local recovery/storage failures and nonzero WAV audio while listening is muted.
 - Accessibility checks pass in Pads, settings, Layers and Edit hits. Portrait, landscape and desktop screenshots were inspected; notice/inspector flows and 30-layer scrolling keep controls reachable. These checks do not establish physical-phone latency or audible fidelity.
+
+### Shared-UI revision verification — December 3, 2026
+
+- `npm run check`: lint (including required TSDoc validation), typecheck and all 203 unit/component tests pass. Formatting and diff checks pass; the default production build passes.
+- Full Playwright suite: 145 passed, 17 intentional device/screenshot skips, zero failures across desktop Chromium, mobile Chromium and mobile WebKit (78 soundboard and 67 Studio checks).
+- Primary Play/Record/Add hits controls measure 56 px high. With 24 imported pads, only the Studio main region scrolls; Play/Record and recording Stop/Finish remain in the viewport while lower pads are used. The single Pads switch remains reachable after scrolling 30 layers.
+- Checked shared navigation, saved-profile round trips without recording, all 24 copied pad slots (including empty slots), 200% pad/hit gain, independence from later soundboard edits, and rejection of unavailable sounds without changing recovery data. Existing phase, timing, WAV and profile/edit/keyboard checks still pass.
+- Axe passes for Soundboard and all Studio view/sheet states. Reviewed Soundboard/Studio portrait, landscape and desktop screenshots, plus short-phone and large-profile scroll bounds. Physical-device audio validation remains separate.

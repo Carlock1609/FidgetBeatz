@@ -6,11 +6,10 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { getPreset, PRESETS } from "@/data/presets";
 import { useBoardDispatch, useBoardState } from "@/features/soundboard/board-provider";
 import { selectActiveProfile, selectIsCustomized } from "@/features/soundboard/board-reducer";
-import { cn } from "@/lib/utils/cn";
 import type { PresetId } from "@/types";
 
 /**
- * Horizontally scrolling preset chips. Picking a preset loads it into the active profile;
+ * Neutral, horizontally scrolling preset choices for audition and saved profile setup. Picking a preset loads it into the active profile;
  * if the profile has custom changes, that is confirmed first. A reset chip appears when the
  * board has drifted from its preset.
  */
@@ -36,13 +35,13 @@ export function PresetChips() {
   const base = getPreset(profile.basePresetId);
 
   return (
-    <nav aria-label="Presets" className="-mx-4 md:-mx-6">
+    <nav aria-label="Presets" className="soundboard-presets -mx-4 md:-mx-6">
       <div className="no-scrollbar -my-2 flex gap-2 overflow-x-auto px-4 py-2 md:px-6">
         {customized && (
           <button
             type="button"
             onClick={() => setPending("reset")}
-            className="flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-dashed border-border px-3 text-xs font-semibold text-muted outline-none hover:text-text focus-visible:ring-2 focus-visible:ring-focus"
+            className="soundboard-preset flex items-center gap-1.5 border-dashed"
           >
             <RotateCcw className="size-3.5" aria-hidden />
             Reset
@@ -59,12 +58,7 @@ export function PresetChips() {
               title={preset.description}
               disabled={!state.hydrated}
               onClick={() => choose(preset.id)}
-              className={cn(
-                "h-9 shrink-0 rounded-full px-3.5 text-xs font-semibold whitespace-nowrap transition-colors duration-200 outline-none focus-visible:ring-2 focus-visible:ring-focus",
-                active
-                  ? "bg-accent text-bg shadow-[0_0_18px_-4px_var(--accent)]"
-                  : "border border-border bg-surface-1 text-muted hover:text-text",
-              )}
+              className="soundboard-preset"
             >
               {preset.name}
               {active && customized && <span className="ml-1 opacity-70">•</span>}

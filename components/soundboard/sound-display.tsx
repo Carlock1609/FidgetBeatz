@@ -35,7 +35,7 @@ export function useOutputMeter(onFrame: (level: number) => void) {
 }
 
 /**
- * The green LCD readout: preset · pad position, last sound + category, and the level meter.
+ * Neutral audition readout: preset, pad position, last sound and the actual output meter.
  * It updates from the engine's trigger event (emitted after `source.start()`), and only this
  * component re-renders on a hit — never the grid.
  */
@@ -85,7 +85,7 @@ export function SoundDisplay({ className }: { className?: string }) {
 
   return (
     <section
-      className={cn("lcd rounded-[16px] px-4 py-3 font-lcd", className)}
+      className={cn("soundboard-meter rounded-[10px] px-3 py-2.5", className)}
       aria-label="Sound display"
       data-testid="sound-display"
       data-last-sound={hit?.soundId ?? ""}
@@ -97,14 +97,14 @@ export function SoundDisplay({ className }: { className?: string }) {
         </span>
       </div>
       <div className="mt-1 flex items-center justify-between gap-3" aria-live="polite">
-        <span className="truncate text-[22px] leading-tight tracking-wide uppercase sm:text-2xl">
+        <span className="truncate text-base leading-tight font-semibold tracking-tight sm:text-lg">
           {sound ? sound.name : "TAP A PAD"}
         </span>
         <span className="flex shrink-0 items-center gap-1.5 text-[10px] tracking-[0.14em] uppercase">
           {sound ? (
             <>
               <span
-                className="size-2 rounded-full bg-(--pad) shadow-[0_0_8px_var(--pad)]"
+                className="size-1.5 rounded-full bg-(--pad)"
                 data-color={pad?.color ?? CATEGORY_META[sound.category].color}
                 aria-hidden
               />
@@ -139,11 +139,7 @@ export function FocusLevelLine() {
   useOutputMeter(draw);
   return (
     <div className="pointer-events-none fixed inset-x-0 top-0 z-30 h-[3px]" aria-hidden>
-      <div
-        ref={bar}
-        className="h-full origin-center bg-lcd-text shadow-[0_0_10px_var(--lcd-text)]"
-        style={{ transform: "scaleX(0)" }}
-      />
+      <div ref={bar} className="h-full origin-center bg-text" style={{ transform: "scaleX(0)" }} />
     </div>
   );
 }

@@ -1,0 +1,270 @@
+/* Both surfaces share identity, step navigation and neutral controls. Pad color stays on pads. */
+.workspace-header {
+  flex-shrink: 0;
+  width: 100%;
+}
+.workspace-identity {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 60px;
+  gap: 12px;
+}
+.workspace-wordmark {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--text);
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.065em;
+  white-space: nowrap;
+}
+.workspace-wordmark svg {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+}
+.workspace-local {
+  color: var(--text-muted);
+  font-size: 10px;
+  text-align: right;
+}
+.workspace-project {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 8px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.workspace-project svg {
+  width: 15px;
+  height: 15px;
+}
+.workspace-navigation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20px minmax(0, 1fr);
+  gap: 5px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.workspace-navigation button {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  width: 100%;
+  justify-content: center;
+  gap: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 11px;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text-muted);
+  background: var(--surface-1);
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+.workspace-navigation button[aria-pressed="true"] {
+  color: var(--bg);
+  background: var(--text);
+  border-color: var(--text);
+}
+.workspace-navigation button:hover:not(:disabled) {
+  border-color: var(--text);
+}
+.workspace-navigation button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.workspace-step {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+.workspace-step-detail {
+  display: block;
+  margin-top: 5px;
+  text-align: center;
+  font-size: 9px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.workspace-flow-arrow {
+  width: 14px;
+  height: 14px;
+  margin: auto;
+  color: var(--text-muted);
+}
+.workspace-header button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+.soundboard-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+}
+.soundboard-tools > div:first-child {
+  min-width: 0;
+}
+.soundboard-tools strong {
+  display: block;
+  font-size: 12px;
+  font-weight: 650;
+}
+.soundboard-tools small {
+  display: block;
+  margin-top: 3px;
+  font-size: 9px;
+  color: var(--text-muted);
+}
+.soundboard-setup-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+}
+.soundboard-setup-row > div:first-child {
+  min-width: 0;
+}
+.soundboard-shell select,
+.soundboard-shell input {
+  accent-color: var(--accent);
+}
+.soundboard-meter {
+  border: 1px solid var(--border);
+  background: var(--surface-1);
+  color: var(--text);
+  box-shadow: none;
+  text-shadow: none;
+}
+.soundboard-presets {
+  border-top: 1px solid var(--border);
+  padding-top: 4px;
+}
+.soundboard-preset {
+  min-height: 44px;
+  flex-shrink: 0;
+  padding: 7px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.soundboard-preset[aria-pressed="true"] {
+  color: var(--text);
+  background: var(--surface-2);
+  border-color: var(--text-muted);
+}
+.soundboard-preset:hover {
+  color: var(--text);
+}
+.soundboard-preset:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+@media (min-width: 700px) and (min-height: 541px) {
+  .workspace-identity {
+    min-height: 66px;
+  }
+  .workspace-wordmark {
+    font-size: 23px;
+  }
+  .workspace-navigation {
+    margin-bottom: 12px;
+  }
+  .workspace-navigation button {
+    font-size: 14px;
+  }
+  .workspace-step-detail {
+    font-size: 10px;
+  }
+  .workspace-local {
+    font-size: 11px;
+  }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .workspace-identity {
+    min-height: 44px;
+  }
+  .workspace-wordmark {
+    font-size: 17px;
+  }
+  .workspace-wordmark svg {
+    width: 18px;
+    height: 18px;
+  }
+  .workspace-local {
+    display: none;
+  }
+  .workspace-navigation {
+    grid-template-columns: minmax(0, 1fr) 12px minmax(0, 1fr);
+    gap: 3px;
+    margin-bottom: 6px;
+  }
+  .workspace-navigation button {
+    gap: 5px;
+    padding-inline: 7px;
+    min-height: 44px;
+    font-size: 11px;
+  }
+  .workspace-step {
+    display: none;
+  }
+  .workspace-step-detail {
+    font-size: 8px;
+  }
+  .workspace-flow-arrow {
+    width: 10px;
+  }
+  .soundboard-tools small {
+    display: none;
+  }
+  .soundboard-tools {
+    min-height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .workspace-navigation button {
+    transition: none;
+  }
+}
+
+.soundboard-setup-row > div:first-child > button {
+  max-width: 100%;
+}
+.soundboard-setup-row > div:last-child {
+  flex-shrink: 0;
+}
+
+/* Short portrait phones keep four pad rows usable without shrinking any touch target. */
+@media (orientation: portrait) and (max-height: 740px) {
+  .soundboard-shell .workspace-identity {
+    min-height: 44px;
+  }
+  .soundboard-shell .workspace-navigation {
+    margin-bottom: 6px;
+  }
+  .soundboard-shell .workspace-step-detail,
+  .soundboard-shell .soundboard-tools small {
+    display: none;
+  }
+  .soundboard-shell .soundboard-meter {
+    padding-block: 6px;
+  }
+  .soundboard-shell > main {
+    padding-block: 8px;
+  }
+}

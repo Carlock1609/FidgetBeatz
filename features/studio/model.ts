@@ -2,7 +2,8 @@ import { z } from "zod";
 import { DEFAULT_PRESET_ID, getPreset } from "@/data/presets";
 import { getSound } from "@/data/sounds/catalog";
 import { createId } from "@/lib/utils/ids";
-import { PAD_COLORS, type Pad } from "@/types";
+import { ColumnsSchema } from "@/lib/storage/schema";
+import { PAD_COLORS, type Pad, type Profile, type GridColumns } from "@/types";
 
 /**
  * Shared release limits and scheduler settings.
@@ -26,10 +27,10 @@ export const STUDIO_LIMITS = {
  * A layer-owned pad whose required gain controls future auditions and recorded hits.
  *
  * @remarks
- * Studio gains range from zero to one, independently of the soundboard pad gain range.
+ * Pad and hit gains use the soundboard's zero-to-two range so saved profiles copy faithfully.
  */
 export interface StudioPad extends Pad {
-  /** Future-hit linear gain from zero to one; recorded hits retain their own snapshots. */
+  /** Future-hit linear gain from zero to two; recorded hits retain their own snapshots. */
   volume: number;
 }
 /**
@@ -49,7 +50,7 @@ export interface StudioHit {
   color: Pad["color"];
   /** Start time in source-pattern seconds, including zero and excluding pattern length. */
   time: number;
-  /** Per-hit linear gain from zero to one, excluding catalog and layer gain. */
+  /** Per-hit linear gain from zero to two, excluding catalog and layer gain. */
   volume: number;
 }
 /**
@@ -60,6 +61,10 @@ export interface StudioHit {
  * by pattern length. Wrapping the song ruler never resets this phase.
  */
 export interface StudioLayer {
+  /** Saved profile layout copied once; absent for older drafts and preset-only layers. */
+  columns?: GridColumns;
+  /** Display-only provenance; never a live link back to mutable soundboard data. */
+  sourceProfileName?: string;
   id: string;
   name: string;
   presetId: string;
@@ -169,7 +174,7 @@ export const layerPosition = (layer: StudioLayer, absolute: number) =>
  * replaced with tempo-aware bar length when the controller adds or records a layer.
  * @param presetId - The shipped preset to copy.
  * @param name - An optional layer name, otherwise the preset name.
- * @param padVolume - The zero-to-one gain assigned to each future pad hit.
+ * @param padVolume - The zero-to-two gain assigned to each future pad hit.
  */
 export function createLayer(
   presetId = DEFAULT_PRESET_ID,
@@ -187,6 +192,24 @@ export function createLayer(
     muted: false,
     pads: preset.pads.map((p) => ({ ...p, id: createId(), volume: padVolume })),
     hits: [],
+  };
+}
+/**
+ * Copies a saved soundboard into an independent empty recording layer.
+ *
+ * @remarks
+ * Copy all pads, including empty slots, in their saved order and layout. Fresh pad identities
+ * and value snapshots prevent later profile edits/deletion from changing this layer. Missing
+ * soundboard gain means 100 percent, matching audition; gain up to 200 percent is preserved.
+ * @param profile - A validated saved profile, never an unsaved editor draft.
+ * @returns A new layer without recorded hits; the controller supplies its bar duration.
+ */
+export function createLayerFromProfile(profile: Profile): StudioLayer {
+  return {
+    ...createLayer(profile.basePresetId, profile.name),
+    columns: { ...profile.columns },
+    sourceProfileName: profile.name,
+    pads: profile.pads.map((pad) => ({ ...pad, id: createId(), volume: pad.volume ?? 1 })),
   };
 }
 /**
@@ -272,13 +295,14 @@ export function occurrences(
   return result.sort((a, b) => a.time - b.time);
 }
 const volume = z.number().finite().min(0).max(1);
+const hitGain = z.number().finite().min(0).max(2);
 const id = z.string().min(1).max(128);
 const padSchema = z.object({
   id,
   soundId: z.string().nullable(),
   label: z.string().max(100),
   color: z.enum(PAD_COLORS),
-  volume,
+  volume: hitGain,
 });
 const hitSchema = z.object({
   id,
@@ -287,7 +311,7 @@ const hitSchema = z.object({
   label: z.string().max(100),
   color: z.enum(PAD_COLORS),
   time: z.number().finite().min(0),
-  volume,
+  volume: hitGain,
 });
 /**
  * Validate recoverable drafts without silently truncating unsupported data.
@@ -307,7 +331,7 @@ export const projectSchema = z
       metronome: z.boolean(),
       metronomeVolume: volume,
       masterVolume: volume,
-      padVolume: volume,
+      padVolume: hitGain,
     }),
     layers: z
       .array(
@@ -315,6 +339,8 @@ export const projectSchema = z
           id,
           name: z.string().min(1).max(100),
           presetId: z.string(),
+          columns: ColumnsSchema.optional(),
+          sourceProfileName: z.string().min(1).max(100).optional(),
           offset: z.number().finite().min(0),
           patternLength: z.number().finite().positive(),
           volume,

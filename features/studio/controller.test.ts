@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { AudioEngine } from "@/lib/audio/audio-engine";
+import type { Profile } from "@/types";
 import { StudioController } from "./controller";
 import {
   createProject,
+  createLayerFromProfile,
+  STUDIO_LIMITS,
   occurrences,
   projectSchema,
   snapshotHit,
@@ -54,6 +57,76 @@ function recordedProject() {
   return project;
 }
 beforeEach(() => localStorage.clear());
+describe("Saved soundboard layer handoff", () => {
+  const profile = (): Profile => ({
+    id: "saved-board",
+    name: "My live kit",
+    basePresetId: "classic-drums",
+    updatedAt: "2026-12-03",
+    columns: { base: 4, md: 6 },
+    pads: Array.from({ length: 24 }, (_, i) => ({
+      id: `board-pad-${i}`,
+      soundId: i === 23 ? null : "kick-punchy-01",
+      label: i === 23 ? "Empty" : `Kick ${i + 1}`,
+      color: "cyan",
+      ...(i === 0 ? { volume: 2 } : {}),
+    })),
+  });
+  it("rejects unavailable sounds without overwriting a recoverable project", () => {
+    const draft = recordedProject();
+    const { controller } = setup(draft);
+    const before = JSON.stringify(controller.getSnapshot().project);
+    const stored = localStorage.getItem(STUDIO_STORAGE_KEY);
+    const board = profile();
+    board.pads[0]!.soundId = "removed-sound";
+    controller.addProfileLayer(board);
+    expect(controller.getSnapshot().error).toMatch(/unavailable sounds/);
+    expect(JSON.stringify(controller.getSnapshot().project)).toBe(before);
+    expect(localStorage.getItem(STUDIO_STORAGE_KEY)).toBe(stored);
+    expect(recoverProject(localStorage).status).toBe("recovered");
+  });
+  it("copies all saved pads, layout and gain without retaining mutable profile references", () => {
+    const board = profile();
+    const layer = createLayerFromProfile(board);
+    expect(layer.pads).toHaveLength(24);
+    expect(
+      layer.pads.map((pad) => pad.id).some((id) => board.pads.some((pad) => pad.id === id)),
+    ).toBe(false);
+    expect(layer.pads[0]!.volume).toBe(2);
+    expect(layer.pads[1]!.volume).toBe(1);
+    expect(layer.pads[23]!.soundId).toBeNull();
+    expect(layer.columns).toEqual({ base: 4, md: 6 });
+    board.pads[0]!.volume = 0;
+    board.columns.base = 2;
+    expect(layer.pads[0]!.volume).toBe(2);
+    expect(layer.columns!.base).toBe(4);
+    const draft = createProject();
+    draft.layers = [layer];
+    layer.hits = [snapshotHit(layer.pads[0]!, 0)!];
+    const recovered = projectSchema.parse(JSON.parse(JSON.stringify(draft)));
+    expect(recovered.layers[0]!.hits[0]!.volume).toBe(2);
+    expect(recovered.layers[0]!.sourceProfileName).toBe(board.name);
+  });
+  it("adds a new independent source without replacing recorded layers and supports undo and the cap", () => {
+    const draft = recordedProject();
+    const original = structuredClone(draft.layers[0]);
+    const { controller } = setup(draft);
+    controller.addProfileLayer(profile());
+    const added = controller.getSnapshot().project.layers[1]!;
+    expect(controller.getSnapshot().project.layers[0]).toEqual(original);
+    expect(controller.getSnapshot().selectedLayerId).toBe(added.id);
+    controller.updatePad(added.id, added.pads[1]!.id, { volume: 2 });
+    expect(controller.getSnapshot().project.layers[1]!.pads[1]!.volume).toBe(2);
+    expect(recoverProject(localStorage).status).toBe("recovered");
+    controller.undo();
+    controller.undo();
+    expect(controller.getSnapshot().project.layers).toEqual([original]);
+    for (let i = 1; i < STUDIO_LIMITS.maxLayers; i++) controller.addProfileLayer(profile());
+    controller.addProfileLayer(profile());
+    expect(controller.getSnapshot().project.layers).toHaveLength(STUDIO_LIMITS.maxLayers);
+    expect(controller.getSnapshot().error).toContain(`${STUDIO_LIMITS.maxLayers} layers`);
+  });
+});
 describe("Studio recording contract", () => {
   it("auditions during count-in without recording, copies pad volume, commits only at Finish's half-open bar boundary", async () => {
     const { engine, controller } = setup();

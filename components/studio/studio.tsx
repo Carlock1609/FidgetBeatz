@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  ArrowLeft,
   ArrowUpRight,
   ChevronDown,
   Download,
@@ -18,6 +17,8 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { flashPad } from "@/components/soundboard/pad";
+import { WorkspaceHeader } from "@/components/shell/workspace-header";
+import { useBoardState } from "@/features/soundboard/board-provider";
 import { PRESETS } from "@/data/presets";
 import { getSound } from "@/data/sounds/catalog";
 import { useAudioEngine } from "@/hooks/use-audio-engine";
@@ -36,7 +37,8 @@ const phase = (time: number, offset: number, length: number) =>
  * Presents a normalized gain as both a touch-friendly slider and an exact percentage.
  *
  * @remarks
- * `value` and `onChange` use the 0–1 audio range; the displayed percentage is a UI conversion.
+ * `value` and `onChange` use a linear audio gain; percentages are a UI conversion. `maximum`
+ * defaults to one for monitoring/layer levels and is two for profile-compatible pad/hit gain.
  * The parent owns persistence and undo. A unique label ID keeps a background inspector and
  * an open sheet from competing for the same label association. Both inputs honor `disabled`.
  */
@@ -45,11 +47,13 @@ function Volume({
   value,
   onChange,
   disabled = false,
+  maximum = 1,
 }: {
   label: string;
   value: number;
   onChange: (value: number) => void;
   disabled?: boolean;
+  maximum?: number;
 }) {
   const id = useId();
   const percent = Math.round(value * 100);
@@ -61,7 +65,7 @@ function Volume({
         aria-label={label}
         type="range"
         min="0"
-        max="100"
+        max={maximum * 100}
         step="1"
         value={percent}
         disabled={disabled}
@@ -72,13 +76,13 @@ function Volume({
           aria-label={`Exact ${label.toLowerCase()} percentage`}
           type="number"
           min="0"
-          max="100"
+          max={maximum * 100}
           step="1"
           value={percent}
           disabled={disabled}
           onChange={(e) => {
             if (e.target.value !== "")
-              onChange(Math.min(100, Math.max(0, Number(e.target.value))) / 100);
+              onChange(Math.min(maximum * 100, Math.max(0, Number(e.target.value))) / 100);
           }}
         />
         <span>%</span>
@@ -176,14 +180,16 @@ function Pattern({
  * Renders the editable Studio workspace, transport, pads, layer timeline and focused sheets.
  *
  * @remarks
- * The parent supplies `onExit` to return to the soundboard and provides the shared audio engine.
+ * The parent supplies `onExit` and the shared audio-engine and saved-profile providers.
  * `useStudio` owns the recoverable project, scheduling and undo; this component owns navigation,
  * focus, sheet state and destructive-action confirmation. Switching views preserves transport.
  * Pending take markers are display-only until the take completes. Hit edits require stopped
  * playback, while explicit recording actions own capture. Leaving an unfinished take requires
  * confirmation, then stops transport before calling `onExit`; hook cleanup releases Studio buses.
+ * Saved soundboards are copied only through the explicit Add layer source picker, never on entry.
  */
 export function Studio({ onExit }: { onExit: () => void }) {
+  const board = useBoardState();
   const engine = useAudioEngine();
   const studio = useStudio(engine);
   const { project, selectedLayer: layer, transport, actions } = studio;
@@ -194,6 +200,10 @@ export function Studio({ onExit }: { onExit: () => void }) {
   const [focus, setFocus] = useState(false);
   const [takeMode, setTakeMode] = useState<"add" | "replace">("add");
   const [newPreset, setNewPreset] = useState(PRESETS[0]!.id);
+  const [layerSource, setLayerSource] = useState<"profiles" | "presets">("profiles");
+  const [sourceProfileId, setSourceProfileId] = useState(board.activeProfileId);
+  const sourceProfile =
+    board.profiles.find((profile) => profile.id === sourceProfileId) ?? board.profiles[0];
   const [hitId, setHitId] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<{
     title: string;
@@ -236,7 +246,7 @@ export function Studio({ onExit }: { onExit: () => void }) {
 
   useEffect(() => {
     // Move keyboard focus into this workspace after its launching soundboard control unmounts.
-    root.current?.querySelector<HTMLButtonElement>("[data-studio-heading]")?.focus();
+    root.current?.querySelector<HTMLButtonElement>("[data-studio-entry]")?.focus();
   }, []);
   useEffect(() => {
     // Decode ahead of the first pad gesture; this effect never unlocks or starts audible audio.
@@ -265,6 +275,24 @@ export function Studio({ onExit }: { onExit: () => void }) {
   function confirm(title: string, description: string, label: string, run: () => void) {
     setSheet(null);
     setConfirmation({ title, description, label, run });
+  }
+
+  /** Safeguards unfinished capture before returning to the shared soundboard setup workspace. */
+  function leaveStudio() {
+    if (busy)
+      confirm(
+        "Leave Studio?",
+        "The unfinished take will be discarded. Your completed layers stay in this browser.",
+        "Leave Studio",
+        () => {
+          actions.stop();
+          onExit();
+        },
+      );
+    else {
+      actions.stop();
+      onExit();
+    }
   }
 
   const layerControls = layer && (
@@ -317,38 +345,13 @@ export function Studio({ onExit }: { onExit: () => void }) {
       {view === "pads" && <h1 className="sr-only">FidgetBeatz Studio</h1>}
       <div className="studio-workspace">
         {!focus && (
-          <header className="studio-header">
-            <button
-              type="button"
-              className="studio-wordmark"
-              data-studio-heading
-              onClick={() => setSheet("project")}
-              aria-label="FIDGETBEATZ STUDIO project menu"
-            >
-              <Layers aria-hidden /> FIDGETBEATZ <span>STUDIO</span>
-            </button>
-            <Button
-              variant="ghost"
-              onClick={() => {
-                if (busy)
-                  confirm(
-                    "Leave Studio?",
-                    "The unfinished take will be discarded. Your completed layers stay in this browser.",
-                    "Leave Studio",
-                    () => {
-                      actions.stop();
-                      onExit();
-                    },
-                  );
-                else {
-                  actions.stop();
-                  onExit();
-                }
-              }}
-            >
-              Soundboard <ArrowUpRight />
-            </Button>
-          </header>
+          <WorkspaceHeader
+            active="studio"
+            onNavigate={(workspace) => {
+              if (workspace === "soundboard") leaveStudio();
+            }}
+            onProject={() => setSheet("project")}
+          />
         )}
 
         <section className="studio-transport" aria-label="Studio transport">
@@ -356,7 +359,7 @@ export function Studio({ onExit }: { onExit: () => void }) {
             <Button
               className="studio-play"
               aria-label={transport.status === "stopped" && !studio.preparing ? "Play" : "Stop"}
-              size="icon"
+              aria-pressed={transport.status !== "stopped" || studio.preparing}
               disabled={
                 !studio.hydrated ||
                 (!totalHits && transport.status === "stopped" && !studio.preparing)
@@ -372,10 +375,12 @@ export function Studio({ onExit }: { onExit: () => void }) {
               ) : (
                 <Square fill="currentColor" />
               )}
+              <span>{transport.status === "stopped" && !studio.preparing ? "Play" : "Stop"}</span>
             </Button>
             {recording ? (
               <Button
                 className="studio-record is-recording"
+                aria-pressed="true"
                 disabled={transport.status === "finishing"}
                 onClick={actions.finish}
               >
@@ -388,6 +393,7 @@ export function Studio({ onExit }: { onExit: () => void }) {
             ) : (
               <Button
                 className="studio-record"
+                aria-pressed="false"
                 disabled={!studio.hydrated || !layer}
                 onClick={() => record("add")}
               >
@@ -435,19 +441,35 @@ export function Studio({ onExit }: { onExit: () => void }) {
           )}
         </section>
 
-        {(studio.error || studio.storageError || downloadError) && (
-          <div className="studio-notice" role="alert">
-            {studio.error || studio.storageError || downloadError}
-          </div>
-        )}
-        {studio.recoveryStatus === "recovered" && (
-          <p className="studio-notice">Local draft recovered · your patterns are editable</p>
-        )}
+        <div className="studio-messages">
+          {(studio.error || studio.storageError || downloadError) && (
+            <div className="studio-notice" role="alert">
+              {studio.error || studio.storageError || downloadError}
+            </div>
+          )}
+          {studio.recoveryStatus === "recovered" && (
+            <p className="studio-notice">Local draft recovered · your patterns are editable</p>
+          )}
+        </div>
 
         <main
           className={`studio-main ${view === "layers" ? "studio-main-layers" : ""}`}
           aria-label="Studio workspace"
         >
+          {/* One persistent view switch replaces duplicate return links in the timeline/footer. */}
+          <nav className="studio-view-switch" aria-label="Studio view">
+            <button type="button" aria-pressed={view === "pads"} onClick={() => setView("pads")}>
+              Pads
+            </button>
+            <button
+              type="button"
+              aria-pressed={view === "layers"}
+              onClick={() => setView("layers")}
+            >
+              Layers
+            </button>
+            <span>{view === "pads" ? "Play & record" : "Mix & inspect"}</span>
+          </nav>
           {view === "pads" ? (
             <>
               <div className="studio-selected">
@@ -488,21 +510,32 @@ export function Studio({ onExit }: { onExit: () => void }) {
               )}
               <div className="studio-preset-row">
                 <span className="studio-preset">
-                  {PRESETS.find((p) => p.id === layer?.presetId)?.name ?? "Select a layer"}
+                  {layer?.sourceProfileName
+                    ? `From ${layer.sourceProfileName}`
+                    : (PRESETS.find((p) => p.id === layer?.presetId)?.name ?? "Select a layer")}
                 </span>
                 <button type="button" disabled={!layer || busy} onClick={() => setSheet("layer")}>
                   Layer menu ⌄
                 </button>
               </div>
               {layer ? (
-                <div className="studio-pads" aria-label="Studio pads">
+                <div
+                  className="studio-pads"
+                  aria-label="Studio pads"
+                  style={
+                    {
+                      "--studio-columns": layer.columns?.base ?? 3,
+                      "--studio-columns-wide": layer.columns?.lg ?? layer.columns?.md ?? 4,
+                    } as CSSProperties
+                  }
+                >
                   {layer.pads.map((pad, index) => (
                     <button
                       type="button"
                       key={pad.id}
                       data-testid="studio-pad"
                       data-color={pad.color}
-                      className="pad studio-pad"
+                      className={`pad studio-pad${pad.soundId ? "" : "pad-empty"}`}
                       aria-label={`Play ${getSound(pad.soundId ?? "")?.category ?? "sound"} ${pad.label}`}
                       disabled={!pad.soundId}
                       onPointerDown={(e) => {
@@ -551,9 +584,6 @@ export function Studio({ onExit }: { onExit: () => void }) {
                     </small>
                   </h1>
                 </div>
-                <Button variant="outline" onClick={() => setView("pads")}>
-                  Return to pads <ArrowUpRight />
-                </Button>
               </div>
               <div className="studio-timeline-description">
                 <span>
@@ -669,21 +699,6 @@ export function Studio({ onExit }: { onExit: () => void }) {
           >
             Master <span>{Math.round(project.settings.masterVolume * 100)}%</span>
           </button>
-          <Button
-            variant="ghost"
-            onClick={() => setView(view === "pads" ? "layers" : "pads")}
-            aria-label={view === "pads" ? "Layers · Expand layer timeline" : "Return to pads"}
-          >
-            {view === "pads" ? (
-              <>
-                Layers <ArrowUpRight />
-              </>
-            ) : (
-              <>
-                <ArrowLeft /> Pads
-              </>
-            )}
-          </Button>
         </footer>
         {!focus && (
           <div className="studio-project-bar">
@@ -807,26 +822,58 @@ export function Studio({ onExit }: { onExit: () => void }) {
           {sheet === "add" && (
             <div className="studio-form">
               <label className="studio-field">
-                Soundboard preset
+                Layer source
                 <select
-                  aria-label="Soundboard preset"
-                  value={newPreset}
-                  onChange={(e) => setNewPreset(e.target.value)}
+                  aria-label="Layer source"
+                  value={layerSource}
+                  onChange={(e) => setLayerSource(e.target.value as "profiles" | "presets")}
                 >
-                  {PRESETS.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
+                  <option value="profiles">Saved soundboards</option>
+                  <option value="presets">Sound presets</option>
                 </select>
               </label>
+              {layerSource === "profiles" ? (
+                <label className="studio-field">
+                  Saved soundboard
+                  <select
+                    aria-label="Saved soundboard"
+                    value={sourceProfile?.id ?? ""}
+                    onChange={(e) => setSourceProfileId(e.target.value)}
+                  >
+                    {board.profiles.map((profile) => (
+                      <option key={profile.id} value={profile.id}>
+                        {profile.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <label className="studio-field">
+                  Soundboard preset
+                  <select
+                    aria-label="Soundboard preset"
+                    value={newPreset}
+                    onChange={(e) => setNewPreset(e.target.value)}
+                  >
+                    {PRESETS.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <p className="studio-help">
-                A new layer has its own pads and repeating pattern. Existing sounds stay unchanged.
+                {layerSource === "profiles"
+                  ? "Copies your saved pad sounds, colors, layout and volumes into a new layer. Later soundboard edits leave this copy and existing takes unchanged."
+                  : "A new layer has its own pads and repeating pattern. Existing sounds stay unchanged."}
               </p>
               <Button
                 disabled={busy || project.layers.length >= STUDIO_LIMITS.maxLayers}
                 onClick={() => {
-                  actions.addLayer(newPreset);
+                  if (layerSource === "profiles" && sourceProfile)
+                    actions.addProfileLayer(sourceProfile);
+                  else actions.addLayer(newPreset);
                   setView("pads");
                   setSheet(null);
                 }}
@@ -939,6 +986,7 @@ export function Studio({ onExit }: { onExit: () => void }) {
                 <div key={pad.id}>
                   <Volume
                     label={`${pad.label} default volume`}
+                    maximum={2}
                     value={pad.volume}
                     disabled={busy}
                     onChange={(volume) => actions.updatePad(layer.id, pad.id, { volume })}
@@ -1004,6 +1052,7 @@ export function Studio({ onExit }: { onExit: () => void }) {
                   <strong>{chosenHit.label} · selected hit</strong>
                   <Volume
                     label="Individual hit volume"
+                    maximum={2}
                     value={chosenHit.volume}
                     disabled={!canMutate}
                     onChange={(volume) => actions.updateHit(layer.id, chosenHit.id, { volume })}

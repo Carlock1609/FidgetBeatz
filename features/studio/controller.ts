@@ -1,10 +1,13 @@
 import type { AudioEngine } from "@/lib/audio/audio-engine";
+import { getSound } from "@/data/sounds/catalog";
+import type { Profile } from "@/types";
 import { renderStudioWav } from "@/lib/audio/studio-export";
 import {
   STUDIO_LIMITS,
   barSeconds,
   beatSeconds,
   createLayer,
+  createLayerFromProfile,
   createProject,
   layerPosition,
   maxPatternSeconds,
@@ -91,7 +94,8 @@ const emptyTransport = (): StudioTransport => ({
   countdown: 0,
   takeHits: [],
 });
-const clampVolume = (n: number) => (Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0);
+const clampVolume = (n: number, maximum = 1) =>
+  Number.isFinite(n) ? Math.max(0, Math.min(maximum, n)) : 0;
 
 /**
  * Coordinate editable drafts, independent layer phases and audio-clock recording.
@@ -330,6 +334,33 @@ export class StudioController {
     this.publish({ selectedLayerId: layer.id });
   };
   /**
+   * Explicitly adds a saved soundboard snapshot as a new layer, preserving every existing take.
+   * @param profile - A validated saved profile copied independently of future soundboard edits.
+   */
+  addProfileLayer = (profile: Profile) => {
+    if (!this.editable()) return;
+    // Soundboards can display obsolete/missing sounds; Studio recovery requires known sounds.
+    // Reject before committing so an unavailable source can never poison an existing draft.
+    if (profile.pads.some((pad) => pad.soundId && !getSound(pad.soundId))) {
+      this.publish({
+        error:
+          "This soundboard has unavailable sounds. Fix them in Soundboard before adding it to Studio.",
+      });
+      return;
+    }
+    if (this.state.project.layers.length >= STUDIO_LIMITS.maxLayers) {
+      this.publish({ error: `This project supports up to ${STUDIO_LIMITS.maxLayers} layers.` });
+      return;
+    }
+    const layer = createLayerFromProfile(profile);
+    layer.patternLength = barSeconds(this.state.project.bpm);
+    this.commit(
+      { ...this.state.project, layers: [...this.state.project.layers, layer] },
+      "Add soundboard layer",
+    );
+    this.publish({ selectedLayerId: layer.id });
+  };
+  /**
    * Update future pads or the selected layer mixer without interrupting other audio.
    *
    * @remarks
@@ -351,19 +382,22 @@ export class StudioController {
       name: (patch.name?.trim() || layer.name).slice(0, 100),
       volume: clampVolume(patch.volume ?? layer.volume),
     };
-    if (patch.presetId && patch.presetId !== layer.presetId)
+    if (patch.presetId && patch.presetId !== layer.presetId) {
       updated.pads = createLayer(
         patch.presetId,
         undefined,
         this.state.project.settings.padVolume,
       ).pads;
+      updated.columns = undefined;
+      updated.sourceProfileName = undefined;
+    }
     this.replaceLayer(updated, "Change layer");
   };
   /**
    * Change a future pad default without altering previously recorded events.
    * @param layerId - Layer containing the pad.
    * @param padId - Stable pad identity.
-   * @param patch - Supported gain or color changes; gain is clamped to zero through one.
+   * @param patch - Supported gain or color changes; pad gain is clamped to zero through two.
    */
   updatePad = (
     layerId: string,
@@ -377,7 +411,7 @@ export class StudioController {
       {
         ...layer,
         pads: layer.pads.map((p) =>
-          p.id === padId ? { ...p, ...patch, volume: clampVolume(patch.volume ?? p.volume) } : p,
+          p.id === padId ? { ...p, ...patch, volume: clampVolume(patch.volume ?? p.volume, 2) } : p,
         ),
       },
       "Change pad default",
@@ -445,12 +479,12 @@ export class StudioController {
   discardRecovery = () => this.newProject();
   /**
    * Apply and persist monitoring or future-pad defaults without adding an undo entry.
-   * @param patch - Supported project settings; gain values are clamped to zero through one.
+   * @param patch - Project settings; pad defaults allow zero to two, monitoring gains zero to one.
    */
   updateSettings = (patch: Partial<StudioSettings>) => {
     const settings = { ...this.state.project.settings, ...patch };
     settings.masterVolume = clampVolume(settings.masterVolume);
-    settings.padVolume = clampVolume(settings.padVolume);
+    settings.padVolume = clampVolume(settings.padVolume, 2);
     settings.metronomeVolume = clampVolume(settings.metronomeVolume);
     this.engine.setMasterVolume(settings.masterVolume);
     this.commit({ ...this.state.project, settings }, "Change settings", false);
@@ -805,7 +839,7 @@ export class StudioController {
    * the source pattern; no other layer or coincident event is changed.
    * @param layerId - Layer owning the source hit.
    * @param hitId - Stable event identity, independent of sound and time.
-   * @param patch - Supported time in seconds or zero-to-one hit gain changes.
+   * @param patch - Supported time in seconds or zero-to-two hit gain changes.
    */
   updateHit = (
     layerId: string,
@@ -830,7 +864,7 @@ export class StudioController {
                         0,
                         Math.min(layer.patternLength - 0.001, Math.round(patch.time * 1000) / 1000),
                       ),
-                volume: patch.volume === undefined ? hit.volume : clampVolume(patch.volume),
+                volume: patch.volume === undefined ? hit.volume : clampVolume(patch.volume, 2),
               }
             : hit,
         ),

@@ -41,7 +41,7 @@ function gridStyle(columns: GridColumns, padCount: number): CSSProperties {
 }
 
 const gridClass =
-  "grid h-full grid-cols-(--cols) gap-2.5 [grid-auto-rows:minmax(64px,1fr)] md:grid-cols-(--cols-md) md:gap-3.5";
+  "grid h-full grid-cols-(--cols) gap-[7px] [grid-auto-rows:minmax(64px,1fr)] md:grid-cols-(--cols-md) md:gap-3";
 
 function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -58,7 +58,7 @@ export function PadGrid() {
     return (
       <div className={gridClass} style={gridStyle({ base: 3, md: 4 }, 12)} aria-hidden>
         {Array.from({ length: 12 }, (_, i) => (
-          <div key={i} className="rounded-[22px] border border-border/60 bg-surface-1/60" />
+          <div key={i} className="rounded-[13px] border border-border/60 bg-surface-1/60" />
         ))}
       </div>
     );
