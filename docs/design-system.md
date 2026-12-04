@@ -13,6 +13,7 @@
 - Shared tokens live in `app/globals.css`: background `#0b0b0c`, surfaces `#151516` / `#222224`, border `#363638`, text `#f4f4f2`, muted text `#b1b1b4`, neutral accent `#e9e9e4`. Shared identity/navigation lives in `components/shell/workspace-header.tsx` and `workspace.css`.
 - Play/Stop and Record/Add hits are the primary Studio actions, with at least 56 px height, visible labels and explicit active state. Recording uses the restrained functional red accent. Undo last take is a bordered action beside capture, enabling after a completed take. Metronome On/Off sits beside tempo; a speaker/mute icon and direct listening slider sit in the footer.
 - Studio has one persistent connected Pads / Layers tab strip, sharing workspace-tab styling and keyboard activation. There are no duplicated Return to pads controls in the timeline and footer.
+- The Studio preset row vertically centers its chip and Layer menu. The menu keeps a 44px hit target, consistent inset padding and a centered chevron icon; its arrow does not depend on a text glyph's baseline.
 - Add a layer can explicitly copy a saved soundboard. Preserve its name, all pad slots/order, sounds, colors, layout and 0–200% pad gains as independent snapshots. Never overwrite existing takes on workspace navigation. Later soundboard edits do not rewrite the copy.
 - Large imported profiles scroll without filtering pads or inventing waveform content. Existing keyboard, touch, focus, real output-metering and reduced-motion behavior remain required.
 

@@ -609,8 +609,14 @@ export function Studio({ onExit }: { onExit: () => void }) {
                       ? `From ${layer.sourceProfileName}`
                       : (PRESETS.find((p) => p.id === layer?.presetId)?.name ?? "Select a layer")}
                   </span>
-                  <button type="button" disabled={!layer || busy} onClick={() => setSheet("layer")}>
-                    Layer menu ⌄
+                  <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    disabled={!layer || busy}
+                    onClick={() => setSheet("layer")}
+                  >
+                    <span>Layer menu</span>
+                    <ChevronDown aria-hidden="true" />
                   </button>
                 </div>
                 {layer ? (
