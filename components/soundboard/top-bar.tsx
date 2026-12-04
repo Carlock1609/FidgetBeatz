@@ -1,10 +1,12 @@
 "use client";
 
-import { Check, Maximize2, Pencil, X } from "lucide-react";
+import { Check, Maximize2, Pencil, Volume2, VolumeX, X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { WorkspaceHeader } from "@/components/shell/workspace-header";
+import { ProfileSwitcher } from "@/components/profiles/profile-switcher";
+import { Slider } from "@/components/ui/slider";
 import { useBoardDispatch, useBoardState } from "@/features/soundboard/board-provider";
 import { selectHasUnsavedChanges } from "@/features/soundboard/board-reducer";
 
@@ -30,10 +32,10 @@ export function LogoMark({ className }: { className?: string }) {
 }
 
 /**
- * Presents the soundboard's play-mode navigation and explicit editing entry point.
+ * Presents workspace navigation and one row of profile, focus, editing and volume controls.
  *
  * @remarks
- * The shared header makes setup and recording complementary steps. `onFocus` enters the
+ * The shared header connects profile setup and recording. `onFocus` enters the
  * existing pad-only soundboard mode. Optional `onStudio` switches workspaces;
  * it does not select a profile or arm recording. Editing waits for profile hydration so the user
  * cannot replace recovered data with the provisional board shown during initial rendering.
@@ -47,12 +49,11 @@ export function TopBar({ onFocus, onStudio }: { onFocus: () => void; onStudio?: 
         active="soundboard"
         onNavigate={(workspace) => workspace === "studio" && onStudio?.()}
       />
-      <div className="soundboard-tools">
-        <div>
-          <strong>Set up your sounds</strong>
-          <small>Save a profile, then record it in Studio.</small>
+      <div className="soundboard-setup-row">
+        <div className="soundboard-profile">
+          <ProfileSwitcher />
         </div>
-        <div className="flex items-center gap-1">
+        <div className="soundboard-actions flex items-center gap-1">
           <Button
             variant="ghost"
             size="icon"
@@ -68,11 +69,13 @@ export function TopBar({ onFocus, onStudio }: { onFocus: () => void; onStudio?: 
             onClick={() => dispatch({ type: "enterEdit" })}
             disabled={!hydrated}
             aria-label="Edit pads"
+            title="Edit pads"
             data-edit-toggle
           >
-            <Pencil /> Edit
+            <Pencil /> <span className="soundboard-edit-label">Edit</span>
           </Button>
         </div>
+        <VolumeControl />
       </div>
     </div>
   );
@@ -116,6 +119,33 @@ export function EditBar() {
         destructive
         onConfirm={() => dispatch({ type: "cancelEdit" })}
         returnFocus={() => document.querySelector<HTMLElement>("[data-edit-toggle]")}
+      />
+    </div>
+  );
+}
+
+/** Controls immediate listening gain without changing the saved pad levels. */
+function VolumeControl() {
+  const { settings } = useBoardState();
+  const dispatch = useBoardDispatch();
+  const muted = settings.masterVolume === 0;
+  return (
+    <div className="soundboard-volume flex items-center gap-1.5">
+      {muted ? (
+        <VolumeX className="size-4 text-muted" aria-hidden />
+      ) : (
+        <Volume2 className="size-4 text-muted" aria-hidden />
+      )}
+      <Slider
+        className="soundboard-volume-slider w-24 sm:w-32"
+        aria-label="Volume"
+        min={0}
+        max={100}
+        step={1}
+        value={[Math.round(settings.masterVolume * 100)]}
+        onValueChange={([v]) =>
+          dispatch({ type: "updateSettings", settings: { masterVolume: (v ?? 0) / 100 } })
+        }
       />
     </div>
   );

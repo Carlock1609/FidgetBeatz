@@ -24,6 +24,7 @@ type SavedProject = {
       label: string;
       color: string;
       volume: number;
+      hotkey?: string | null;
     }>;
     hits: Array<{ id: string; soundId: string; time: number; volume: number }>;
   }>;
@@ -747,6 +748,7 @@ test("a later take starts at the next bar with its own offset and preserves reco
   );
   await openStudio(page);
   const original = (await savedProject(page)).layers[0]!;
+  original.pads[0]!.hotkey = "1";
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await page.getByRole("button", { name: "+ Layer", exact: true }).click();
   await page.getByRole("combobox", { name: "Layer source", exact: true }).selectOption("presets");
@@ -779,7 +781,7 @@ test("pad default volume affects future hits while recorded hit volumes stay unc
   await seedProject(page);
   await openStudio(page);
   await page.getByRole("button", { name: /^Layer menu/ }).click();
-  await page.getByRole("button", { name: "Default pad volume", exact: true }).click();
+  await page.getByRole("button", { name: "Pad settings", exact: true }).click();
   await page.getByRole("spinbutton", { name: "Exact kick default volume percentage" }).fill("30");
   await page.keyboard.press("Escape");
   expect((await savedProject(page)).layers[0]!.hits.map((hit) => hit.volume)).toEqual([0.8, 0.6]);
@@ -810,7 +812,7 @@ test("pad default volume affects future hits while recorded hit volumes stay unc
 test("replacement and clearing are explicit and recoverable", async ({ page }) => {
   await seedProject(page);
   await openStudio(page);
-  const original = (await savedProject(page)).layers[0];
+  const original = (await savedProject(page)).layers[0]!;
   await page.getByRole("button", { name: /^Layer menu/ }).click();
   await page.getByRole("button", { name: "Replace take", exact: true }).click();
   const confirmation = page.getByRole("alertdialog");
@@ -830,6 +832,7 @@ test("replacement and clearing are explicit and recoverable", async ({ page }) =
   await expect.poll(async () => (await savedProject(page)).layers[0]!.hits.length).toBe(0);
   await page.getByRole("button", { name: /STUDIO project menu$/ }).click();
   await page.getByRole("button", { name: "Undo Clear layer", exact: true }).click();
+  original.pads[0]!.hotkey = "1";
   expect((await savedProject(page)).layers[0]).toEqual(original);
 });
 
@@ -942,7 +945,7 @@ test("changing a layer's pad preset and pad color preserves recorded sound snaps
   await page.getByRole("combobox", { name: "Pad preset", exact: true }).selectOption("bass");
   expect((await savedProject(page)).layers[0]!.hits).toEqual(originalHits);
   expect((await savedProject(page)).layers[0]!.pads[0]!.soundId).toMatch(/^bass/);
-  await page.getByRole("button", { name: "Default pad volume", exact: true }).click();
+  await page.getByRole("button", { name: "Pad settings", exact: true }).click();
   await page
     .getByRole("combobox", { name: /pad color$/ })
     .first()
@@ -1111,7 +1114,7 @@ test("a saved 24-pad soundboard imports explicitly with gain snapshots independe
   expect(copiedPads.map(configuration)).toEqual(board.profiles[0]!.pads.map(configuration));
   expect((await savedProject(page)).layers[1]!.columns).toEqual(board.profiles[0]!.columns);
   await page.getByRole("button", { name: /^Layer menu/ }).click();
-  await page.getByRole("button", { name: "Default pad volume", exact: true }).click();
+  await page.getByRole("button", { name: "Pad settings", exact: true }).click();
   const padGain = page.getByRole("spinbutton", {
     name: "Exact custom 1 default volume percentage",
     exact: true,
@@ -1197,4 +1200,222 @@ test("unavailable sounds reject a saved-board import without damaging Studio rec
   await expect(
     page.getByRole("alert").filter({ hasText: /damaged|unsupported|recovery is unavailable/i }),
   ).toHaveCount(0);
+});
+
+/** Observe real live sample starts and Studio hit flashes while leaving application state untouched. */
+async function installStudioKeyboardProbe(page: Page) {
+  await page.addInitScript(() => {
+    const probe = { starts: 0, flashes: [] as Array<{ index: number; shortcut: string | null }> };
+    Object.defineProperty(window, "qaStudioKeyboard", { value: probe });
+    const original = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (when = 0, offset = 0, duration?: number) {
+      if (this.context instanceof AudioContext) probe.starts++;
+      if (duration === undefined) original.call(this, when, offset);
+      else original.call(this, when, offset, duration);
+    };
+    new MutationObserver((records) => {
+      for (const record of records) {
+        const pad = record.target as HTMLElement;
+        if (pad.getAttribute("data-testid") !== "studio-pad" || !pad.hasAttribute("data-hit"))
+          continue;
+        probe.flashes.push({
+          index: [...document.querySelectorAll('[data-testid="studio-pad"]')].indexOf(pad),
+          shortcut: pad.getAttribute("aria-keyshortcuts"),
+        });
+      }
+    }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-hit"] });
+  });
+}
+
+/** Read audio and feedback evidence after keyboard dispatch has completed. */
+async function studioKeyboardProbe(page: Page) {
+  return page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          qaStudioKeyboard: {
+            starts: number;
+            flashes: Array<{ index: number; shortcut: string | null }>;
+          };
+        }
+      ).qaStudioKeyboard,
+  );
+}
+
+/** Match a Studio pad's visible badge to its accessible and functional key binding. */
+async function expectStudioPadKey(page: Page, index: number, key: string | null) {
+  const pad = page.getByTestId("studio-pad").nth(index);
+  const badge = pad.locator("..").locator("kbd");
+  if (key === null) {
+    await expect(pad).not.toHaveAttribute("aria-keyshortcuts", /.+/);
+    await expect(badge).toHaveCount(0);
+  } else {
+    await expect(pad).toHaveAttribute("aria-keyshortcuts", key);
+    await expect(badge).toHaveText(key.toUpperCase());
+    await expect(badge).toBeVisible();
+  }
+}
+
+test("Studio imports keyboard snapshots and routes shortcuts only to the selected Pads layer", async ({
+  page,
+}) => {
+  await installStudioKeyboardProbe(page);
+  await seedCustomSoundboard(page);
+  await page.route(/^(?!http:\/\/localhost:4173).*/, (route) => route.abort());
+  await page.goto("/");
+  await page.getByRole("button", { name: "Edit pads", exact: true }).click();
+  for (const [index, key] of [
+    [0, "z"],
+    [1, ""],
+  ] as const) {
+    await page.getByTestId("edit-pad").nth(index).click();
+    await page.getByRole("combobox", { name: "Keyboard shortcut", exact: true }).selectOption(key);
+    await page.getByRole("button", { name: "Done", exact: true }).click();
+  }
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect
+    .poll(async () => (await savedSoundboard(page))?.profiles[0]?.pads[0]?.hotkey)
+    .toBe("z");
+  await page.getByRole("tab", { name: "Studio", exact: true }).click();
+  await expectStudioPadKey(page, 0, "1");
+  await page.keyboard.press("z");
+  expect((await studioKeyboardProbe(page)).starts).toBe(0);
+  await page.getByRole("button", { name: "+ Layer", exact: true }).click();
+  await page
+    .getByRole("combobox", { name: "Saved soundboard", exact: true })
+    .selectOption("qa-custom-board");
+  await page.getByRole("button", { name: "Create layer", exact: true }).click();
+  await expectStudioPadKey(page, 0, "z");
+  await expectStudioPadKey(page, 1, null);
+  const project = await savedProject(page);
+  const originalLayerId = project.layers[0]!.id;
+  const importedLayerId = project.layers[1]!.id;
+  expect(project.layers[1]!.pads[0]!.hotkey).toBe("z");
+  expect(project.layers[1]!.pads[1]!.hotkey).toBeNull();
+  await page.getByTestId("studio-pad").first().focus();
+  await page.keyboard.press("z");
+  await expect.poll(async () => (await studioKeyboardProbe(page)).starts).toBe(1);
+  expect((await studioKeyboardProbe(page)).flashes.at(-1)).toEqual({ index: 0, shortcut: "z" });
+  await page.keyboard.press("2");
+  expect((await studioKeyboardProbe(page)).starts).toBe(1);
+  const selection = page.getByRole("combobox", { name: "Selected layer", exact: true });
+  await selection.focus();
+  await page.keyboard.press("z");
+  expect((await studioKeyboardProbe(page)).starts).toBe(1);
+  await selection.selectOption(originalLayerId);
+  await expectStudioPadKey(page, 0, "1");
+  await page.getByTestId("studio-pad").first().focus();
+  await page.keyboard.press("z");
+  expect((await studioKeyboardProbe(page)).starts).toBe(1);
+  await page.keyboard.press("1");
+  expect((await studioKeyboardProbe(page)).starts).toBe(2);
+  await selection.selectOption(importedLayerId);
+  await page.getByTestId("studio-pad").first().focus();
+  await page.keyboard.press("z");
+  expect((await studioKeyboardProbe(page)).starts).toBe(3);
+  expect((await savedProject(page)).layers.every((layer) => layer.hits.length === 0)).toBe(true);
+  await page.getByRole("tab", { name: "Soundboard", exact: true }).click();
+  await page.getByRole("button", { name: "Edit pads", exact: true }).click();
+  await page.getByTestId("edit-pad").first().click();
+  await page.getByRole("combobox", { name: "Keyboard shortcut", exact: true }).selectOption("x");
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect
+    .poll(async () => (await savedSoundboard(page))?.profiles[0]?.pads[0]?.hotkey)
+    .toBe("x");
+  await page.getByRole("tab", { name: "Studio", exact: true }).click();
+  await page
+    .getByRole("combobox", { name: "Selected layer", exact: true })
+    .selectOption(importedLayerId);
+  await expectStudioPadKey(page, 0, "z");
+  await page.getByTestId("studio-pad").first().focus();
+  await page.keyboard.press("x");
+  expect((await studioKeyboardProbe(page)).starts).toBe(3);
+  await page.keyboard.press("z");
+  expect((await studioKeyboardProbe(page)).starts).toBe(4);
+  expect((await savedProject(page)).layers[1]!.pads[0]!.hotkey).toBe("z");
+  await page.getByRole("button", { name: /^Layer menu/ }).click();
+  await page.getByRole("button", { name: "Pad settings", exact: true }).click();
+  const shortcut = page.getByRole("combobox", { name: "Custom 1 keyboard shortcut", exact: true });
+  await expect(shortcut.locator('option[value="3"]')).toHaveJSProperty("disabled", true);
+  await shortcut.selectOption("");
+  await page.keyboard.press("Escape");
+  await expectStudioPadKey(page, 0, null);
+  await page.getByRole("button", { name: /^Layer menu/ }).click();
+  await page.getByRole("button", { name: "Pad settings", exact: true }).click();
+  await shortcut.selectOption("v");
+  await page.keyboard.press("Escape");
+  await expectStudioPadKey(page, 0, "v");
+  await page.reload();
+  await page.getByRole("tab", { name: "Studio", exact: true }).click();
+  await page
+    .getByRole("combobox", { name: "Selected layer", exact: true })
+    .selectOption(importedLayerId);
+  await expectStudioPadKey(page, 0, "v");
+  expect((await savedProject(page)).layers[1]!.pads[0]!.hotkey).toBe("v");
+  expect((await savedSoundboard(page))?.profiles[0]?.pads[0]?.hotkey).toBe("x");
+});
+
+test("Studio keyboard recording captures one hit per gesture and suppresses inactive input contexts", async ({
+  page,
+}) => {
+  await installStudioKeyboardProbe(page);
+  const project = seededProject(1, true);
+  project.layers[0]!.hits = [];
+  await page.addInitScript(
+    ({ key, project }) => localStorage.setItem(key, JSON.stringify(project)),
+    { key: STUDIO_KEY, project },
+  );
+  await openStudio(page);
+  await expectStudioPadKey(page, 0, "1");
+  await page.getByTestId("studio-pad").first().focus();
+  await page.keyboard.press("1");
+  await expect.poll(async () => (await studioKeyboardProbe(page)).starts).toBe(1);
+  await page.getByRole("tab", { name: "Layers", exact: true }).click();
+  await page.keyboard.press("1");
+  expect((await studioKeyboardProbe(page)).starts).toBe(1);
+  await page.getByRole("tab", { name: "Pads", exact: true }).click();
+  await page.getByRole("button", { name: /^Layer menu/ }).click();
+  await page.getByRole("textbox", { name: "Layer name", exact: true }).fill("123 keyboard");
+  await page.keyboard.press("1");
+  expect((await studioKeyboardProbe(page)).starts).toBe(1);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /Timing settings$/ }).click();
+  await page.keyboard.press("1");
+  expect((await studioKeyboardProbe(page)).starts).toBe(1);
+  await page.keyboard.press("Escape");
+  await page.getByRole("combobox", { name: "Selected layer", exact: true }).focus();
+  await page.keyboard.press("1");
+  expect((await studioKeyboardProbe(page)).starts).toBe(1);
+  await page.getByRole("button", { name: "Record", exact: true }).click();
+  await expect(page.getByTestId("studio-status")).toContainText(/recording/i);
+  await page.getByTestId("studio-pad").first().focus();
+  await page.keyboard.down("1");
+  await page.keyboard.down("1");
+  await page.keyboard.up("1");
+  await page.getByRole("tab", { name: "Layers", exact: true }).click();
+  await page.keyboard.press("1");
+  await page.getByRole("tab", { name: "Pads", exact: true }).click();
+  for (const flag of ["ctrlKey", "altKey", "metaKey", "shiftKey", "isComposing"]) {
+    await page.locator("body").dispatchEvent("keydown", { key: "1", [flag]: true });
+  }
+  expect((await studioKeyboardProbe(page)).starts).toBe(2);
+  await page.getByTestId("studio-pad").first().focus();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Enter");
+  expect((await studioKeyboardProbe(page)).starts).toBe(4);
+  expect((await studioKeyboardProbe(page)).flashes.slice(-3)).toEqual([
+    { index: 0, shortcut: "1" },
+    { index: 0, shortcut: "1" },
+    { index: 0, shortcut: "1" },
+  ]);
+  await page.getByRole("button", { name: "Finish loop", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Add hits", exact: true })).toBeVisible({
+    timeout: 5000,
+  });
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  const hits = (await savedProject(page)).layers[0]!.hits;
+  expect(hits).toHaveLength(3);
+  expect(new Set(hits.map((hit) => hit.id)).size).toBe(3);
+  expect(hits.every((hit) => hit.soundId === "kick-punchy-01")).toBe(true);
 });

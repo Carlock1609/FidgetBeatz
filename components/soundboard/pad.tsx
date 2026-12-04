@@ -1,7 +1,7 @@
 "use client";
 
 import { AlertTriangle, GripVertical, Plus } from "lucide-react";
-import { memo, useCallback, useEffect, useRef, type CSSProperties, type Ref } from "react";
+import { memo, useCallback, useEffect, useId, useRef, type CSSProperties, type Ref } from "react";
 import { getSound } from "@/data/sounds/catalog";
 import { useAudioEngine, useSoundStatus } from "@/hooks/use-audio-engine";
 import { cn } from "@/lib/utils/cn";
@@ -71,7 +71,7 @@ function PadFace({
 export interface PlayPadProps {
   pad: PadModel;
   index: number;
-  /** Keyboard shortcut shown on fine-pointer devices. */
+  /** Resolved uppercase keyboard shortcut, shown on every screen size. */
   hint?: string;
   /** Registers this pad's trigger so keyboard shortcuts can fire it. */
   onRegister: (index: number, trigger: (() => void) | null) => void;
@@ -81,11 +81,15 @@ export interface PlayPadProps {
  * A playable pad sharing the Studio pad face and immediate hit feedback. Sound starts on `pointerdown` (not click, which waits for release), from a
  * pre-decoded buffer, before any visual work. The key hint renders beside the button (the
  * parent must be `relative`) so the shortcut is exposed via `aria-keyshortcuts`, not the name.
+ * Visible badges use uppercase; the accessibility attribute preserves the unmodified lowercase key.
+ * Catalog descriptions are separate accessible text, preserving the visible pad name and shortcut.
  */
 export const PlayPad = memo(function PlayPad({ pad, index, hint, onRegister }: PlayPadProps) {
   const engine = useAudioEngine();
   const ref = useRef<HTMLButtonElement>(null);
   const missing = useIsMissing(pad.soundId);
+  const descriptionId = useId();
+  const sound = getSound(pad.soundId);
 
   const trigger = useCallback(() => {
     if (pad.soundId) engine.play(pad.soundId, { padIndex: index, gain: pad.volume ?? 1 });
@@ -105,12 +109,15 @@ export const PlayPad = memo(function PlayPad({ pad, index, hint, onRegister }: P
         data-color={pad.color}
         data-missing={missing || undefined}
         data-testid="pad"
+        data-pad-id={pad.id}
+        data-sound-id={pad.soundId ?? undefined}
         className={cn(
           "pad relative h-full w-full overflow-hidden rounded-[13px] md:rounded-[18px] short-landscape:rounded-[10px]",
           pad.soundId === null && "pad-empty",
         )}
         aria-label={padName(pad, missing)}
-        aria-keyshortcuts={hint}
+        aria-keyshortcuts={hint?.toLowerCase()}
+        aria-describedby={descriptionId}
         onPointerDown={(e) => {
           if (e.pointerType === "mouse" && e.button !== 0) return;
           trigger();
@@ -127,13 +134,16 @@ export const PlayPad = memo(function PlayPad({ pad, index, hint, onRegister }: P
       </button>
       {hint && (
         <kbd
-          className="pad-hint pointer-events-none absolute top-2 right-2.5 hidden font-mono text-[10px] pointer-fine:block"
+          className="pad-hint pointer-events-none absolute top-2 right-2.5 font-mono text-[10px]"
           data-color={pad.color}
           aria-hidden
         >
           {hint}
         </kbd>
       )}
+      <span id={descriptionId} className="sr-only">
+        {sound?.description ?? (pad.soundId ? "Sound unavailable." : "No sound assigned.")}
+      </span>
     </>
   );
 });

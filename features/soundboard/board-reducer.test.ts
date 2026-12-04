@@ -24,6 +24,51 @@ function run(state: BoardState, ...actions: BoardAction[]): BoardState {
 }
 
 describe("boardReducer", () => {
+  it("treats key-only edits as dirty/customized and saves or cancels them with the profile", () => {
+    const initial = hydrated();
+    const padId = selectActiveProfile(initial).pads[0]!.id;
+    const editing = run(
+      initial,
+      { type: "enterEdit" },
+      { type: "setPadHotkey", padId, hotkey: "Z" },
+    );
+    expect(selectHasUnsavedChanges(editing)).toBe(true);
+    expect(selectActiveProfile(editing).pads[0]!.hotkey).toBe("1");
+    const cancelled = run(editing, { type: "cancelEdit" });
+    expect(selectActiveProfile(cancelled).pads[0]!.hotkey).toBe("1");
+    const saved = run(editing, { type: "saveEdit" });
+    expect(selectActiveProfile(saved).pads[0]!.hotkey).toBe("z");
+    expect(selectIsCustomized(saved)).toBe(true);
+    expect(selectActiveProfile(run(saved, { type: "resetToPreset" })).pads[0]!.hotkey).toBe("1");
+  });
+  it("rejects duplicate or unsupported assignments and preserves intentional unassignment", () => {
+    const editing = run(hydrated(), { type: "enterEdit" });
+    const padId = editing.draft![0]!.id;
+    expect(run(editing, { type: "setPadHotkey", padId, hotkey: "2" })).toBe(editing);
+    expect(run(editing, { type: "setPadHotkey", padId, hotkey: "Enter" })).toBe(editing);
+    const unassigned = run(
+      editing,
+      { type: "setPadHotkey", padId, hotkey: null },
+      { type: "movePad", from: 0, to: 3 },
+    );
+    expect(unassigned.draft!.find((pad) => pad.id === padId)!.hotkey).toBeNull();
+  });
+  it("keeps keys on pad identities when reordering/removing and chooses a free key for new pads", () => {
+    let state = run(hydrated(), { type: "enterEdit" });
+    const first = state.draft![0]!.id;
+    const second = state.draft![1]!.id;
+    state = run(
+      state,
+      { type: "setPadHotkey", padId: first, hotkey: "e" },
+      { type: "movePad", from: 0, to: 2 },
+      { type: "removePad", padId: second },
+      { type: "addPad" },
+    );
+    expect(state.draft!.find((pad) => pad.id === first)!.hotkey).toBe("e");
+    const keys = state.draft!.map((pad) => pad.hotkey).filter(Boolean);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(state.draft!.at(-1)!.hotkey).not.toBe("e");
+  });
   it("hydrates with three default profiles on the classic drums board", () => {
     const state = hydrated();
     expect(state.hydrated).toBe(true);

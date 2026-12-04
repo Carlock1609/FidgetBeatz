@@ -2,7 +2,8 @@ import { z } from "zod";
 import { DEFAULT_PRESET_ID, getPreset } from "@/data/presets";
 import { getSound } from "@/data/sounds/catalog";
 import { createId } from "@/lib/utils/ids";
-import { ColumnsSchema } from "@/lib/storage/schema";
+import { ColumnsSchema, HotkeySchema } from "@/lib/storage/schema";
+import { withPadHotkeys } from "@/lib/utils/pad-hotkeys";
 import { PAD_COLORS, type Pad, type Profile, type GridColumns } from "@/types";
 
 /**
@@ -190,7 +191,7 @@ export function createLayer(
     patternLength: 2,
     volume: 1,
     muted: false,
-    pads: preset.pads.map((p) => ({ ...p, id: createId(), volume: padVolume })),
+    pads: withPadHotkeys(preset.pads.map((p) => ({ ...p, id: createId(), volume: padVolume }))),
     hits: [],
   };
 }
@@ -209,7 +210,11 @@ export function createLayerFromProfile(profile: Profile): StudioLayer {
     ...createLayer(profile.basePresetId, profile.name),
     columns: { ...profile.columns },
     sourceProfileName: profile.name,
-    pads: profile.pads.map((pad) => ({ ...pad, id: createId(), volume: pad.volume ?? 1 })),
+    pads: withPadHotkeys(profile.pads).map((pad) => ({
+      ...pad,
+      id: createId(),
+      volume: pad.volume ?? 1,
+    })),
   };
 }
 /**
@@ -303,6 +308,7 @@ const padSchema = z.object({
   label: z.string().max(100),
   color: z.enum(PAD_COLORS),
   volume: hitGain,
+  hotkey: HotkeySchema,
 });
 const hitSchema = z.object({
   id,
@@ -345,7 +351,11 @@ export const projectSchema = z
           patternLength: z.number().finite().positive(),
           volume,
           muted: z.boolean(),
-          pads: z.array(padSchema).min(1).max(64),
+          pads: z
+            .array(padSchema)
+            .min(1)
+            .max(64)
+            .transform((pads) => withPadHotkeys(pads)),
           hits: z.array(hitSchema),
         }),
       )

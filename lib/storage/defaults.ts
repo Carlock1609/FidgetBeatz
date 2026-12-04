@@ -1,5 +1,6 @@
 import { DEFAULT_PRESET_ID, getPreset } from "@/data/presets";
 import { createId } from "@/lib/utils/ids";
+import { withPadHotkeys } from "@/lib/utils/pad-hotkeys";
 import type { Pad, PresetDefinition, Profile, Settings, StoredState } from "@/types";
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -15,9 +16,9 @@ const FIRST_RUN_PROFILES: { name: string; presetId: string }[] = [
   { name: "My Synthwave", presetId: "synthwave" },
 ];
 
-/** Copies a preset's pads with fresh ids. */
+/** Copies a preset's pads with fresh ids and stable default keyboard assignments. */
 export function padsFromPreset(preset: PresetDefinition): Pad[] {
-  return preset.pads.map((pad) => ({ ...pad, id: createId() }));
+  return withPadHotkeys(preset.pads.map((pad) => ({ ...pad, id: createId() })));
 }
 
 /** Seeds a new profile from a preset. Falls back to the default preset for unknown ids. */

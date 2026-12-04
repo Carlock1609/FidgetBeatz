@@ -4,21 +4,15 @@
  * The single client boundary. Everything that touches pointer events, Web Audio or
  * localStorage lives beneath this component (docs/architecture.md §4).
  */
-import { Minimize2, Volume2, VolumeX } from "lucide-react";
+import { Minimize2 } from "lucide-react";
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { Studio } from "@/components/studio/studio";
 import { PadEditor } from "@/components/editor/pad-editor";
 import { PresetChips } from "@/components/presets/preset-chips";
-import { ProfileSwitcher } from "@/components/profiles/profile-switcher";
 import { AppFooter } from "@/components/shell/app-footer";
 import { StorageNotice } from "@/components/shell/storage-notice";
-import { Slider } from "@/components/ui/slider";
-import {
-  BoardProvider,
-  useBoardDispatch,
-  useBoardState,
-} from "@/features/soundboard/board-provider";
+import { BoardProvider, useBoardState } from "@/features/soundboard/board-provider";
 import { selectVisiblePads } from "@/features/soundboard/board-reducer";
 import { AudioEngineProvider, useAudioEngine } from "@/hooks/use-audio-engine";
 import { useFocusMode } from "@/hooks/use-focus-mode";
@@ -87,32 +81,6 @@ function useAudioSync() {
   }, [engine, state.settings.masterVolume]);
 }
 
-function VolumeControl() {
-  const { settings } = useBoardState();
-  const dispatch = useBoardDispatch();
-  const muted = settings.masterVolume === 0;
-  return (
-    <div className="flex items-center gap-1.5">
-      {muted ? (
-        <VolumeX className="size-4 text-muted" aria-hidden />
-      ) : (
-        <Volume2 className="size-4 text-muted" aria-hidden />
-      )}
-      <Slider
-        className="w-24 sm:w-32"
-        aria-label="Volume"
-        min={0}
-        max={100}
-        step={1}
-        value={[Math.round(settings.masterVolume * 100)]}
-        onValueChange={([v]) =>
-          dispatch({ type: "updateSettings", settings: { masterVolume: (v ?? 0) / 100 } })
-        }
-      />
-    </div>
-  );
-}
-
 const chrome = {
   initial: { opacity: 0, y: -6 },
   animate: { opacity: 1, y: 0 },
@@ -167,12 +135,6 @@ function Shell({ whatsNew, onStudio }: { whatsNew: string[]; onStudio: () => voi
             {editing ? <EditBar /> : <TopBar onFocus={enter} onStudio={onStudio} />}
             {!editing && (
               <>
-                <div className="soundboard-setup-row">
-                  <div>
-                    <ProfileSwitcher />
-                  </div>
-                  <VolumeControl />
-                </div>
                 <SoundDisplay />
                 <PresetChips />
               </>

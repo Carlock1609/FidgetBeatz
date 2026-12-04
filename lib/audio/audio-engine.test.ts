@@ -64,11 +64,23 @@ function createFakeContext() {
   return { ctx, started, stopped, gainNodes, analyser };
 }
 
+const testMetadata = {
+  description: "Synthetic fixture audio for engine behavior tests.",
+  tags: ["test fixture"],
+  durationSeconds: 0.5,
+};
 const catalog: Record<string, Sound> = {
-  kick: { id: "kick", name: "Kick", category: "kick", file: "/kick.wav" },
-  hat: { id: "hat", name: "Hat", category: "hihat", file: "/hat.wav", playMode: "choke" },
-  broken: { id: "broken", name: "Broken", category: "fx", file: "/broken.wav" },
-  missing: { id: "missing", name: "Missing", category: "fx", file: "/404.wav" },
+  kick: { ...testMetadata, id: "kick", name: "Kick", category: "kick", file: "/kick.wav" },
+  hat: {
+    ...testMetadata,
+    id: "hat",
+    name: "Hat",
+    category: "hihat",
+    file: "/hat.wav",
+    playMode: "choke",
+  },
+  broken: { ...testMetadata, id: "broken", name: "Broken", category: "fx", file: "/broken.wav" },
+  missing: { ...testMetadata, id: "missing", name: "Missing", category: "fx", file: "/404.wav" },
 };
 
 function setup(maxVoices?: number, decoder: "offline" | "none" = "offline") {

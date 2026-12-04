@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, PencilLine, Plus, Trash2, UserRound } from "lucide-react";
+import { ChevronDown, Copy, PencilLine, Plus, Trash2, UserRound } from "lucide-react";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -20,18 +20,27 @@ import { useBoardDispatch, useBoardState } from "@/features/soundboard/board-pro
 import { selectActiveProfile } from "@/features/soundboard/board-reducer";
 import { cn } from "@/lib/utils/cn";
 import { LIMITS } from "@/types";
+import { ProfileAiCopyFeedback, useProfileAiCopy } from "./profile-ai-copy";
 
 type DialogKind = "create" | "rename" | "delete" | null;
 
 const inputClass =
   "h-11 w-full rounded-control border border-border bg-surface-2 px-3 text-base text-text outline-none placeholder:text-muted focus-visible:ring-2 focus-visible:ring-focus";
 
-/** Profile dropdown: switch, create (≤ 5), rename, delete (not the last one). */
+/**
+ * Switch/manage saved profiles and explicitly copy the active saved pad settings for an agent.
+ *
+ * @remarks
+ * Copying uses the saved profile and current Soundboard listening setting, never an editor draft,
+ * other profiles or Studio recordings. Feedback remains mounted outside the menu so asynchronous
+ * clipboard results and manual fallback survive menu dismissal and restore focus to its trigger.
+ */
 export function ProfileSwitcher() {
   const state = useBoardState();
   const dispatch = useBoardDispatch();
   const active = selectActiveProfile(state);
   const [dialog, setDialog] = useState<DialogKind>(null);
+  const handoff = useProfileAiCopy();
   const trigger = useRef<HTMLButtonElement>(null);
   // Dialogs open from menu items that are gone by the time they close.
   const returnFocus = () => trigger.current;
@@ -71,6 +80,11 @@ export function ProfileSwitcher() {
             ))}
           </DropdownMenuRadioGroup>
           <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => handoff.copySavedProfile(active, state.settings)}>
+            <Copy />
+            Copy profile for AI
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
           <DropdownMenuItem disabled={!canCreate} onSelect={() => setDialog("create")}>
             <Plus />
             {canCreate ? "New profile…" : `New profile (max ${LIMITS.maxProfiles})`}
@@ -88,6 +102,8 @@ export function ProfileSwitcher() {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+
+      <ProfileAiCopyFeedback handoff={handoff} returnFocus={returnFocus} />
 
       <CreateProfileDialog
         open={dialog === "create"}

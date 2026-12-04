@@ -4,6 +4,16 @@ Implemented on `codex/studio-layering-design` following the December 2, 2026 Stu
 
 ## Shared Soundboard / Studio flow — December 3 UI revision
 
+### Custom pad keyboard shortcuts
+
+Soundboard play/focus and Studio's selected-layer Pads view share the same single-letter/digit shortcuts and visible uppercase key badges on every screen size. Defaults retain the 24 existing keys: `1–0`, `Q–P`, then `A S D F`. Edit a Soundboard pad's **Keyboard shortcut**, close the pad sheet and Save the profile; Cancel discards the draft. Assignments follow pad identities when reordered or removed. New pads take a free key. Choosing No shortcut explicitly unassigns a pad. One key is allowed per pad and cannot be shared by two pads in the same profile/layer. Loading/resetting a preset restores its default bindings and confirms customized profile replacement, including key-only changes.
+
+Adding a saved soundboard to Studio copies its hotkeys independently alongside its other pad settings. Existing Studio layers remain independent of later profile edits; their **Pad settings** sheet also offers per-pad keyboard shortcut selectors. Editing a layer shortcut changes future triggers only, not recorded events. Only the selected layer responds while Pads is active, including recording and count-in; waiting-period hits still audition without being captured. Layers view and overlays do not play hidden pads.
+
+Bindings are additive version-1 metadata: old profiles/projects without hotkeys use their previous positional defaults, materialized before editing/copying/reorder. Invalid shortcut metadata becomes unassigned without discarding sounds or hits. Explicit valid keys reserve their assignments first; duplicate later assignments or conflicting legacy slots become unassigned rather than playing two pads or silently moving a key to another letter. Neither repair changes the musical timing/content validation rules.
+
+Repeated keydown, modifiers (including Shift), composition, typing fields and open menus/dialogs suppress pad shortcuts. Caps Lock letters normalize to the same lowercase binding. Native focused-button Space/Enter activation remains available. The shared listener calls the same immediate audio/flash/capture path as pointer input and removes itself when its workspace/view unmounts or disables. AI generation, an automation API and project import/export are outside this change.
+
 Undo last take is a bordered transport action beside Play and Record/Add hits, available in recording focus as well. It enables after a completed take and disables during capture or when no session take is available. The footer contains only focus and the speaker/volume slider; its accessible volume name remains available without visible label/percentage copy. Project actions live in the header menu.
 
 Both workspaces use a shared spacing scale: 8px between related rows, 12px between major sections, and matching responsive pad gaps. Short screens use 4px row gaps and 8px section gaps to preserve touch targets. Studio row gaps come from the layout rather than stacked per-row margins; Soundboard uses the same row gap on either side of its preset divider.
@@ -74,3 +84,10 @@ The earlier verification entries below are historical results from intermediate 
 - Primary Play/Record/Add hits controls measure 56 px high. With 24 imported pads, only the Studio main region scrolls; Play/Record and recording Stop/Finish remain in the viewport while lower pads are used. The single Pads switch remains reachable after scrolling 30 layers.
 - Checked shared navigation, saved-profile round trips without recording, all 24 copied pad slots (including empty slots), 200% pad/hit gain, independence from later soundboard edits, and rejection of unavailable sounds without changing recovery data. Existing phase, timing, WAV and profile/edit/keyboard checks still pass.
 - Axe passes for Soundboard and all Studio view/sheet states. Reviewed Soundboard/Studio portrait, landscape and desktop screenshots, plus short-phone and large-profile scroll bounds. Physical-device audio validation remains separate.
+
+### Custom keyboard shortcut verification — December 3, 2026
+
+- `npm run check`: lint/TSDoc, typecheck and all 218 unit/component tests pass. Formatting, diff checks and the default production build pass.
+- Full Playwright suite against build `heSCrPPa-HlDxcXbmXqyB`: **178 passed, 17 intentional skips, zero failures** across desktop Chromium, mobile Chromium and mobile WebKit. All 15 new shortcut checks pass.
+- Browser checks cover visible key labels, assignment/unassignment, duplicate prevention, Save/Cancel/reload, profile isolation, stable reorder/reset, independent Studio layer copies and per-layer settings. Keyboard capture records once per gesture; repeats, modifiers, composition, typing, menus, dialogs and inactive views stay silent. Native Space/Enter activation remains available.
+- Inspected Soundboard and Studio Pads screenshots at portrait, landscape and desktop sizes: key badges remain visible without overlapping labels, category text or LEDs. Existing transport/scroll controls stay reachable. Physical-device keyboard/audio validation remains separate from browser emulation.

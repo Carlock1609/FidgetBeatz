@@ -1,7 +1,10 @@
 import type { Sound, SoundCategory, SoundId } from "@/types";
+import { SOUND_METADATA } from "./descriptions";
 
 /**
- * Builds a catalog entry; the file path is derived from category and id so the two can't drift.
+ * Join curated character metadata with a catalog entry and its unchanged playback settings.
+ * The file path is derived from category and ID so asset identity cannot drift.
+ * Missing bundled metadata is a development error rather than a fabricated fallback description.
  */
 function s(
   id: SoundId,
@@ -9,7 +12,9 @@ function s(
   category: SoundCategory,
   opts: Pick<Sound, "gain" | "playMode"> = {},
 ): Sound {
-  return { id, name, category, file: `/sounds/${category}/${id}.wav`, ...opts };
+  const metadata = SOUND_METADATA[id];
+  if (!metadata) throw new Error(`Missing sound metadata: ${id}`);
+  return { id, name, category, file: `/sounds/${category}/${id}.wav`, ...metadata, ...opts };
 }
 
 /**

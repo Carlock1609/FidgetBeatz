@@ -11,6 +11,13 @@ import { createProfileFromPreset, padsFromPreset } from "@/lib/storage/defaults"
 import type { LoadIssue } from "@/lib/storage/profile-store";
 import { createId } from "@/lib/utils/ids";
 import {
+  DEFAULT_PAD_KEYS,
+  PAD_HOTKEY_OPTIONS,
+  normalizeHotkey,
+  resolvePadHotkeys,
+  withPadHotkeys,
+} from "@/lib/utils/pad-hotkeys";
+import {
   LIMITS,
   type Pad,
   type PadColor,
@@ -44,6 +51,7 @@ export interface BoardState {
 /** Storage problems the UI tells the user about. */
 export type StorageNotice = LoadIssue | "save-failed";
 
+/** Profile, draft and monitoring commands; hotkey changes are draft-only until Save. */
 export type BoardAction =
   | { type: "hydrate"; state: StoredState; issue?: LoadIssue | null }
   | { type: "setStorageNotice"; notice: StorageNotice | null }
@@ -63,6 +71,7 @@ export type BoardAction =
   | { type: "assignSound"; padId: PadId; soundId: SoundId | null }
   | { type: "relabelPad"; padId: PadId; label: string }
   | { type: "setPadVolume"; padId: PadId; volume: number }
+  | { type: "setPadHotkey"; padId: PadId; hotkey: string | null }
   | { type: "recolorPad"; padId: PadId; color: PadColor }
   | { type: "updateSettings"; settings: Partial<Settings> };
 
@@ -70,7 +79,7 @@ export type BoardAction =
 export function createInitialState(seed: StoredState): BoardState {
   return {
     mode: "play",
-    profiles: seed.profiles,
+    profiles: seed.profiles.map((profile) => ({ ...profile, pads: withPadHotkeys(profile.pads) })),
     activeProfileId: seed.activeProfileId,
     draft: null,
     selectedPadId: null,
@@ -182,7 +191,7 @@ export function boardReducer(state: BoardState, action: BoardAction): BoardState
       if (state.mode === "edit") return state;
       const active = state.profiles.find((p) => p.id === state.activeProfileId);
       if (!active) return state;
-      return { ...state, mode: "edit", draft: active.pads.map((pad) => ({ ...pad })) };
+      return { ...state, mode: "edit", draft: withPadHotkeys(active.pads) };
     }
 
     case "saveEdit": {
@@ -213,12 +222,19 @@ export function boardReducer(state: BoardState, action: BoardAction): BoardState
         label: sound?.name.slice(0, LIMITS.padLabelMax) ?? "",
         color: sound ? CATEGORY_META[sound.category].color : "cyan",
       };
-      return { ...state, draft: [...state.draft, pad], selectedPadId: pad.id };
+      const draft = withPadHotkeys(state.draft);
+      const used = new Set(resolvePadHotkeys(draft));
+      const slotKey = DEFAULT_PAD_KEYS[draft.length];
+      pad.hotkey =
+        slotKey && !used.has(slotKey)
+          ? slotKey
+          : (PAD_HOTKEY_OPTIONS.find((key) => !used.has(key)) ?? null);
+      return { ...state, draft: [...draft, pad], selectedPadId: pad.id };
     }
 
     case "removePad": {
       if (!state.draft || state.draft.length <= LIMITS.minPads) return state;
-      const draft = state.draft.filter((pad) => pad.id !== action.padId);
+      const draft = withPadHotkeys(state.draft).filter((pad) => pad.id !== action.padId);
       return {
         ...state,
         draft,
@@ -228,7 +244,7 @@ export function boardReducer(state: BoardState, action: BoardAction): BoardState
 
     case "movePad":
       if (!state.draft) return state;
-      return { ...state, draft: arrayMove(state.draft, action.from, action.to) };
+      return { ...state, draft: arrayMove(withPadHotkeys(state.draft), action.from, action.to) };
 
     case "assignSound":
       return updateDraftPad(state, action.padId, (pad) => {
@@ -257,6 +273,18 @@ export function boardReducer(state: BoardState, action: BoardAction): BoardState
         ...pad,
         volume: Math.min(2, Math.max(0, action.volume)),
       }));
+
+    case "setPadHotkey": {
+      if (!state.draft || !state.draft.some((pad) => pad.id === action.padId)) return state;
+      const key = normalizeHotkey(action.hotkey);
+      if (action.hotkey !== null && key === null) return state;
+      const draft = withPadHotkeys(state.draft);
+      if (key && draft.some((pad) => pad.id !== action.padId && pad.hotkey === key)) return state;
+      return {
+        ...state,
+        draft: draft.map((pad) => (pad.id === action.padId ? { ...pad, hotkey: key } : pad)),
+      };
+    }
 
     case "recolorPad":
       return updateDraftPad(state, action.padId, (pad) => ({ ...pad, color: action.color }));
@@ -299,6 +327,8 @@ export function selectIsCustomized(state: BoardState): boolean {
 }
 
 function samePads(a: readonly Pad[], b: readonly Pad[], compareIds: boolean): boolean {
+  const aKeys = resolvePadHotkeys(a);
+  const bKeys = resolvePadHotkeys(b);
   return (
     a.length === b.length &&
     a.every((pad, i) => {
@@ -308,6 +338,7 @@ function samePads(a: readonly Pad[], b: readonly Pad[], compareIds: boolean): bo
         pad.soundId === other.soundId &&
         pad.label === other.label &&
         pad.color === other.color &&
+        aKeys[i] === bKeys[i] &&
         (pad.volume ?? 1) === (other.volume ?? 1)
       );
     })
