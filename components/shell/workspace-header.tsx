@@ -39,7 +39,7 @@ export function WorkspaceHeader({
           </svg>
           FidgetBeatz
         </h1>
-        {onProject ? (
+        {onProject && (
           <button
             type="button"
             className="workspace-project"
@@ -48,8 +48,6 @@ export function WorkspaceHeader({
           >
             <SlidersHorizontal aria-hidden /> Project
           </button>
-        ) : (
-          <span className="workspace-local">Your sound. Your beat.</span>
         )}
       </div>
       <nav className="workspace-navigation" aria-label="Workspaces">
