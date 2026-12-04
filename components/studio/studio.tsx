@@ -442,16 +442,13 @@ export function Studio({ onExit }: { onExit: () => void }) {
           )}
         </section>
 
-        <div className="studio-messages">
-          {(studio.error || studio.storageError || downloadError) && (
+        {(studio.error || studio.storageError || downloadError) && (
+          <div className="studio-messages">
             <div className="studio-notice" role="alert">
               {studio.error || studio.storageError || downloadError}
             </div>
-          )}
-          {studio.recoveryStatus === "recovered" && (
-            <p className="studio-notice">Local draft recovered · your patterns are editable</p>
-          )}
-        </div>
+          </div>
+        )}
 
         <main
           className={`studio-main ${view === "layers" ? "studio-main-layers" : ""}`}
@@ -494,7 +491,6 @@ export function Studio({ onExit }: { onExit: () => void }) {
                   Layers
                 </button>
               </div>
-              <span>{view === "pads" ? "Play & record" : "Mix & inspect"}</span>
             </nav>
             {view === "pads" ? (
               <div

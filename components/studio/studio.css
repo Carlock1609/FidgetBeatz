@@ -106,11 +106,6 @@
   width: 176px;
   flex-shrink: 0;
 }
-.studio-view-switch > span {
-  margin-left: auto;
-  font-size: 10px;
-  color: var(--text-muted);
-}
 .studio-clock,
 .studio-tempo {
   display: flex;
