@@ -338,7 +338,7 @@ export function Studio({ onExit }: { onExit: () => void }) {
   return (
     <div
       ref={root}
-      className={`studio ${focus ? "studio-focus" : ""}`}
+      className={`studio ${focus ? "studio-focus" : "workspace-shell"}`}
       data-app-root
       data-testid="studio"
     >

@@ -1,5 +1,11 @@
 /* Both surfaces share identity, step navigation and neutral controls. Pad color stays on pads. */
+/* Keep workspace navigation anchored while the bodies use different flex/grid layouts. */
+.workspace-shell {
+  padding: env(safe-area-inset-top) max(12px, env(safe-area-inset-right))
+    env(safe-area-inset-bottom) max(12px, env(safe-area-inset-left));
+}
 .workspace-header {
+  display: flow-root;
   flex-shrink: 0;
   width: 100%;
 }
@@ -184,6 +190,10 @@
   outline-offset: 2px;
 }
 @media (min-width: 700px) and (min-height: 541px) {
+  .workspace-shell {
+    padding: calc(12px + env(safe-area-inset-top)) max(28px, env(safe-area-inset-right))
+      calc(12px + env(safe-area-inset-bottom)) max(28px, env(safe-area-inset-left));
+  }
   .workspace-identity {
     min-height: 66px;
   }
@@ -201,6 +211,9 @@
   }
 }
 @media (orientation: landscape) and (max-height: 540px) {
+  .workspace-shell {
+    padding-block: calc(6px + env(safe-area-inset-top)) calc(6px + env(safe-area-inset-bottom));
+  }
   .workspace-identity {
     min-height: 44px;
   }
@@ -253,13 +266,13 @@
 
 /* Short portrait phones keep four pad rows usable without shrinking any touch target. */
 @media (orientation: portrait) and (max-height: 740px) {
-  .soundboard-shell .workspace-identity {
+  .workspace-identity {
     min-height: 44px;
   }
-  .soundboard-shell .workspace-navigation {
+  .workspace-navigation {
     margin-bottom: 6px;
   }
-  .soundboard-shell .workspace-step-detail,
+  .workspace-step-detail,
   .soundboard-shell .soundboard-tools small {
     display: none;
   }

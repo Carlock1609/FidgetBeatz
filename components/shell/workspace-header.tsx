@@ -14,7 +14,8 @@ export type WorkspaceName = "soundboard" | "studio";
  * recording, changes a profile or clears a draft. `onProject` optionally exposes the Studio's
  * project sheet; `navigationDisabled` lets the parent protect an active take or preparation.
  * Step descriptions sit outside the buttons so visible and accessible button names both
- * remain exactly Soundboard and Studio.
+ * remain exactly Soundboard and Studio. Both parents use `workspace-shell` for identical
+ * safe-area spacing; this header contains its margins so parent flex layouts cannot shift it.
  */
 export function WorkspaceHeader({
   active,

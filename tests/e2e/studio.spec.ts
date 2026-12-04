@@ -295,6 +295,36 @@ test("Undo last take recovers the layer before a recording", async ({ page }) =>
   await expect(page.getByTestId("hit-row")).toHaveCount(0);
 });
 
+test("workspace header stays anchored when switching Soundboard and Studio", async ({ page }) => {
+  await page.route(/^(?!http:\/\/localhost:4173).*/, (route) => route.abort());
+  await page.goto("/");
+  for (const viewport of [
+    { width: 393, height: 844 },
+    { width: 393, height: 700 },
+    { width: 852, height: 393 },
+    { width: 777, height: 854 },
+    { width: 1280, height: 720 },
+  ]) {
+    await page.setViewportSize(viewport);
+    const header = page.locator(".workspace-header");
+    const navigation = page.getByRole("navigation", { name: "Workspaces", exact: true });
+    // Compare actual geometry in both directions, including the wordmark and button row.
+    const bounds = async () =>
+      Promise.all([
+        header.boundingBox(),
+        header.locator(".workspace-wordmark").boundingBox(),
+        navigation.boundingBox(),
+      ]);
+    const soundboard = await bounds();
+    await navigation.getByRole("button", { name: "Studio", exact: true }).click();
+    await expect(page.getByTestId("studio")).toBeVisible();
+    await expect.poll(bounds).toEqual(soundboard);
+    await navigation.getByRole("button", { name: "Soundboard", exact: true }).click();
+    await expect(page.getByRole("main", { name: "Soundboard", exact: true })).toBeVisible();
+    await expect.poll(bounds).toEqual(soundboard);
+  }
+});
+
 test("Studio controls remain reachable in portrait and landscape", async ({ page }) => {
   await openStudio(page);
   for (const viewport of [

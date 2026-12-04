@@ -153,7 +153,7 @@ function Shell({ whatsNew, onStudio }: { whatsNew: string[]; onStudio: () => voi
         "stage soundboard-shell flex h-dvh flex-col overflow-hidden short-landscape:flex-row",
         focus
           ? "p-[max(8px,env(safe-area-inset-top))_max(8px,env(safe-area-inset-right))_max(8px,env(safe-area-inset-bottom))_max(8px,env(safe-area-inset-left))]"
-          : "px-[max(16px,env(safe-area-inset-left))] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] md:px-6",
+          : "workspace-shell",
       )}
       data-app-root
     >
@@ -162,7 +162,7 @@ function Shell({ whatsNew, onStudio }: { whatsNew: string[]; onStudio: () => voi
           <motion.header
             key="chrome"
             {...chrome}
-            className="mx-auto flex w-full max-w-[1040px] shrink-0 flex-col gap-1.5 short-landscape:mr-4 short-landscape:w-[300px] short-landscape:overflow-y-auto"
+            className="mx-auto flex w-full max-w-[1040px] shrink-0 flex-col gap-1.5 short-landscape:mr-4 short-landscape:w-[260px] short-landscape:overflow-y-auto"
           >
             {editing ? <EditBar /> : <TopBar onFocus={enter} onStudio={onStudio} />}
             {!editing && (

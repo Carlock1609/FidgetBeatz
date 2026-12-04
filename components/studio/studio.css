@@ -4,8 +4,6 @@
   height: 100dvh;
   background: var(--bg);
   color: var(--text);
-  padding: env(safe-area-inset-top) max(12px, env(safe-area-inset-right))
-    env(safe-area-inset-bottom) max(12px, env(safe-area-inset-left));
   overflow: hidden;
   font-size: 13px;
 }
@@ -658,11 +656,21 @@
   flex-direction: column;
   gap: 10px;
 }
+.studio-focus {
+  padding: env(safe-area-inset-top) max(12px, env(safe-area-inset-right))
+    env(safe-area-inset-bottom) max(12px, env(safe-area-inset-left));
+}
 .studio-focus .studio-workspace {
   padding-top: 8px;
   min-height: 590px;
 }
 @media (min-width: 700px) and (min-height: 541px) {
+  .studio-focus {
+    padding-inline: 28px;
+  }
+  .studio-focus .studio-workspace {
+    padding-block: 12px;
+  }
   .studio-transport {
     grid-template-columns: minmax(0, 1fr) auto auto;
   }
@@ -677,12 +685,6 @@
   .studio-record {
     flex: 0 0 auto;
     min-width: 158px;
-  }
-  .studio {
-    padding-inline: 28px;
-  }
-  .studio-workspace {
-    padding-block: 12px;
   }
   .studio-wordmark {
     font-size: 18px;
@@ -724,7 +726,6 @@
 @media (orientation: landscape) and (max-height: 540px) {
   .studio {
     overflow: auto;
-    padding-inline: max(12px, env(safe-area-inset-left));
   }
   .studio-workspace {
     position: relative;
@@ -734,7 +735,6 @@
     gap: 0 16px;
     min-height: 0;
     height: 100%;
-    padding-block: 6px;
   }
   .studio-workspace > .workspace-header {
     grid-column: 1;
