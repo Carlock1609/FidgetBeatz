@@ -456,220 +456,227 @@ export function Studio({ onExit }: { onExit: () => void }) {
           className={`studio-main ${view === "layers" ? "studio-main-layers" : ""}`}
           aria-label="Studio workspace"
         >
-          {/* One persistent view switch replaces duplicate return links in the timeline/footer. */}
-          <nav className="studio-view-switch" aria-label="Studio view">
-            <button type="button" aria-pressed={view === "pads"} onClick={() => setView("pads")}>
-              Pads
-            </button>
-            <button
-              type="button"
-              aria-pressed={view === "layers"}
-              onClick={() => setView("layers")}
-            >
-              Layers
-            </button>
-            <span>{view === "pads" ? "Play & record" : "Mix & inspect"}</span>
-          </nav>
-          {view === "pads" ? (
-            <>
-              <div className="studio-selected">
-                <label className="sr-only" htmlFor="studio-layer-select">
-                  Selected layer
-                </label>
-                <select
-                  id="studio-layer-select"
-                  value={layer?.id ?? ""}
-                  disabled={busy}
-                  onChange={(e) => actions.selectLayer(e.target.value)}
-                >
-                  {project.layers.map((l) => (
-                    <option key={l.id} value={l.id}>
-                      {l.name} ·{" "}
-                      {l.hits.length
-                        ? `repeats every ${bars(l.patternLength)} ${bars(l.patternLength) === 1 ? "bar" : "bars"}`
-                        : "ready to record"}
-                    </option>
-                  ))}
-                </select>
-                <Button
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => setSheet("add")}
-                  aria-label="+ Layer"
-                >
-                  <Plus /> Layer
-                </Button>
-              </div>
-              {layer && (
-                <Pattern
-                  layer={previewLayer ?? layer}
-                  duration={duration}
-                  position={transport.absolutePosition}
-                  onSelect={() => setView("layers")}
-                />
-              )}
-              <div className="studio-preset-row">
-                <span className="studio-preset">
-                  {layer?.sourceProfileName
-                    ? `From ${layer.sourceProfileName}`
-                    : (PRESETS.find((p) => p.id === layer?.presetId)?.name ?? "Select a layer")}
-                </span>
-                <button type="button" disabled={!layer || busy} onClick={() => setSheet("layer")}>
-                  Layer menu ⌄
-                </button>
-              </div>
-              {layer ? (
-                <div
-                  className="studio-pads"
-                  aria-label="Studio pads"
-                  style={
-                    {
-                      "--studio-columns": layer.columns?.base ?? 3,
-                      "--studio-columns-wide": layer.columns?.lg ?? layer.columns?.md ?? 4,
-                    } as CSSProperties
-                  }
-                >
-                  {layer.pads.map((pad, index) => (
-                    <button
-                      type="button"
-                      key={pad.id}
-                      data-testid="studio-pad"
-                      data-color={pad.color}
-                      className={`pad studio-pad${pad.soundId ? "" : "pad-empty"}`}
-                      aria-label={`Play ${getSound(pad.soundId ?? "")?.category ?? "sound"} ${pad.label}`}
-                      disabled={!pad.soundId}
-                      onPointerDown={(e) => {
-                        if (e.button !== 0) return;
-                        actions.trigger(pad);
-                        flashPad(e.currentTarget);
-                      }}
-                      onClick={(e) => {
-                        if (e.detail === 0) {
-                          actions.trigger(pad);
-                          flashPad(e.currentTarget);
-                        }
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.repeat && (e.key === " " || e.key === "Enter")) e.preventDefault();
-                      }}
-                      onContextMenu={(e) => e.preventDefault()}
-                      style={{ "--pad-index": index } as CSSProperties}
-                    >
-                      <span className="studio-pad-category" aria-hidden="true">
-                        {getSound(pad.soundId ?? "")?.category ?? "sound"}
-                        <span className="pad-led" />
-                      </span>{" "}
-                      <span className="studio-pad-label">{pad.label || "Empty"}</span>
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <div className="studio-empty">
-                  <Layers />
-                  <h1>Your next idea starts here.</h1>
-                  <p>Add a layer, play the pads, and make it loop.</p>
-                  <Button onClick={() => setSheet("add")}>Add first layer</Button>
-                </div>
-              )}
-            </>
-          ) : (
-            <>
-              <div className="studio-layers-heading">
-                <div>
-                  <span className="studio-eyebrow">Every pattern, together</span>
-                  <h1>
-                    Your layers{" "}
-                    <small>
-                      {project.layers.length}/{STUDIO_LIMITS.maxLayers}
-                    </small>
-                  </h1>
-                </div>
-              </div>
-              <div className="studio-timeline-description">
-                <span>
-                  Song length <strong>{bars(duration)} bars</strong>
-                </span>
-                <span>
-                  {seconds(duration)} / {STUDIO_LIMITS.maxSeconds}s max
-                </span>
-              </div>
-              <p className="studio-help">
-                Each pattern repeats from its start offset. The ruler is one song window; patterns
-                keep their phase across its boundary.
-              </p>
-              <div className="studio-layer-scroll">
-                <div className="studio-ruler" aria-hidden>
-                  <span>BAR</span>
-                  <div>
-                    {Array.from({ length: bars(duration) }, (_, i) => i)
-                      .filter((i) => i % Math.ceil(bars(duration) / 8) === 0)
-                      .map((i) => (
-                        <span key={i} style={{ left: `${(i / bars(duration)) * 100}%` }}>
-                          {i + 1}
-                        </span>
-                      ))}
-                  </div>
-                </div>
-                {project.layers.map((l) => (
-                  <section
-                    key={l.id}
-                    className={`studio-layer-row ${l.id === layer?.id ? "is-selected" : ""} ${l.muted ? "is-muted" : ""}`}
-                    data-testid="layer-row"
-                    aria-label={`${l.name} layer`}
+          <div
+            className="workspace-panel"
+            role={!focus ? "tabpanel" : undefined}
+            id="workspace-panel-studio"
+            aria-labelledby={!focus ? "workspace-tab-studio" : undefined}
+          >
+            {/* One persistent view switch replaces duplicate return links in the timeline/footer. */}
+            <nav className="studio-view-switch" aria-label="Studio view">
+              <button type="button" aria-pressed={view === "pads"} onClick={() => setView("pads")}>
+                Pads
+              </button>
+              <button
+                type="button"
+                aria-pressed={view === "layers"}
+                onClick={() => setView("layers")}
+              >
+                Layers
+              </button>
+              <span>{view === "pads" ? "Play & record" : "Mix & inspect"}</span>
+            </nav>
+            {view === "pads" ? (
+              <>
+                <div className="studio-selected">
+                  <label className="sr-only" htmlFor="studio-layer-select">
+                    Selected layer
+                  </label>
+                  <select
+                    id="studio-layer-select"
+                    value={layer?.id ?? ""}
+                    disabled={busy}
+                    onChange={(e) => actions.selectLayer(e.target.value)}
                   >
-                    <div className="studio-layer-info">
+                    {project.layers.map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {l.name} ·{" "}
+                        {l.hits.length
+                          ? `repeats every ${bars(l.patternLength)} ${bars(l.patternLength) === 1 ? "bar" : "bars"}`
+                          : "ready to record"}
+                      </option>
+                    ))}
+                  </select>
+                  <Button
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => setSheet("add")}
+                    aria-label="+ Layer"
+                  >
+                    <Plus /> Layer
+                  </Button>
+                </div>
+                {layer && (
+                  <Pattern
+                    layer={previewLayer ?? layer}
+                    duration={duration}
+                    position={transport.absolutePosition}
+                    onSelect={() => setView("layers")}
+                  />
+                )}
+                <div className="studio-preset-row">
+                  <span className="studio-preset">
+                    {layer?.sourceProfileName
+                      ? `From ${layer.sourceProfileName}`
+                      : (PRESETS.find((p) => p.id === layer?.presetId)?.name ?? "Select a layer")}
+                  </span>
+                  <button type="button" disabled={!layer || busy} onClick={() => setSheet("layer")}>
+                    Layer menu ⌄
+                  </button>
+                </div>
+                {layer ? (
+                  <div
+                    className="studio-pads"
+                    aria-label="Studio pads"
+                    style={
+                      {
+                        "--studio-columns": layer.columns?.base ?? 3,
+                        "--studio-columns-wide": layer.columns?.lg ?? layer.columns?.md ?? 4,
+                      } as CSSProperties
+                    }
+                  >
+                    {layer.pads.map((pad, index) => (
                       <button
                         type="button"
-                        aria-pressed={l.id === layer?.id}
-                        onClick={() => {
+                        key={pad.id}
+                        data-testid="studio-pad"
+                        data-color={pad.color}
+                        className={`pad studio-pad${pad.soundId ? "" : "pad-empty"}`}
+                        aria-label={`Play ${getSound(pad.soundId ?? "")?.category ?? "sound"} ${pad.label}`}
+                        disabled={!pad.soundId}
+                        onPointerDown={(e) => {
+                          if (e.button !== 0) return;
+                          actions.trigger(pad);
+                          flashPad(e.currentTarget);
+                        }}
+                        onClick={(e) => {
+                          if (e.detail === 0) {
+                            actions.trigger(pad);
+                            flashPad(e.currentTarget);
+                          }
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.repeat && (e.key === " " || e.key === "Enter")) e.preventDefault();
+                        }}
+                        onContextMenu={(e) => e.preventDefault()}
+                        style={{ "--pad-index": index } as CSSProperties}
+                      >
+                        <span className="studio-pad-category" aria-hidden="true">
+                          {getSound(pad.soundId ?? "")?.category ?? "sound"}
+                          <span className="pad-led" />
+                        </span>{" "}
+                        <span className="studio-pad-label">{pad.label || "Empty"}</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="studio-empty">
+                    <Layers />
+                    <h1>Your next idea starts here.</h1>
+                    <p>Add a layer, play the pads, and make it loop.</p>
+                    <Button onClick={() => setSheet("add")}>Add first layer</Button>
+                  </div>
+                )}
+              </>
+            ) : (
+              <>
+                <div className="studio-layers-heading">
+                  <div>
+                    <span className="studio-eyebrow">Every pattern, together</span>
+                    <h1>
+                      Your layers{" "}
+                      <small>
+                        {project.layers.length}/{STUDIO_LIMITS.maxLayers}
+                      </small>
+                    </h1>
+                  </div>
+                </div>
+                <div className="studio-timeline-description">
+                  <span>
+                    Song length <strong>{bars(duration)} bars</strong>
+                  </span>
+                  <span>
+                    {seconds(duration)} / {STUDIO_LIMITS.maxSeconds}s max
+                  </span>
+                </div>
+                <p className="studio-help">
+                  Each pattern repeats from its start offset. The ruler is one song window; patterns
+                  keep their phase across its boundary.
+                </p>
+                <div className="studio-layer-scroll">
+                  <div className="studio-ruler" aria-hidden>
+                    <span>BAR</span>
+                    <div>
+                      {Array.from({ length: bars(duration) }, (_, i) => i)
+                        .filter((i) => i % Math.ceil(bars(duration) / 8) === 0)
+                        .map((i) => (
+                          <span key={i} style={{ left: `${(i / bars(duration)) * 100}%` }}>
+                            {i + 1}
+                          </span>
+                        ))}
+                    </div>
+                  </div>
+                  {project.layers.map((l) => (
+                    <section
+                      key={l.id}
+                      className={`studio-layer-row ${l.id === layer?.id ? "is-selected" : ""} ${l.muted ? "is-muted" : ""}`}
+                      data-testid="layer-row"
+                      aria-label={`${l.name} layer`}
+                    >
+                      <div className="studio-layer-info">
+                        <button
+                          type="button"
+                          aria-pressed={l.id === layer?.id}
+                          onClick={() => {
+                            if (!busy) actions.selectLayer(l.id);
+                          }}
+                          disabled={busy}
+                        >
+                          <strong>{l.name}</strong>
+                          <span>
+                            {bars(l.patternLength)} bars · {l.hits.length}{" "}
+                            {l.hits.length === 1 ? "hit" : "hits"}
+                          </span>
+                          <span>
+                            Start: {seconds(l.offset)}
+                            {l.muted ? " · muted" : ""}
+                          </span>
+                        </button>
+                        <label className="studio-check">
+                          <input
+                            aria-label={`Mute ${l.name}`}
+                            type="checkbox"
+                            checked={l.muted}
+                            disabled={busy}
+                            onChange={(e) => actions.updateLayer(l.id, { muted: e.target.checked })}
+                          />
+                          Mute
+                        </label>
+                      </div>
+                      <Pattern
+                        layer={l}
+                        duration={duration}
+                        position={transport.absolutePosition}
+                        expanded
+                        onSelect={() => {
                           if (!busy) actions.selectLayer(l.id);
                         }}
-                        disabled={busy}
-                      >
-                        <strong>{l.name}</strong>
-                        <span>
-                          {bars(l.patternLength)} bars · {l.hits.length}{" "}
-                          {l.hits.length === 1 ? "hit" : "hits"}
-                        </span>
-                        <span>
-                          Start: {seconds(l.offset)}
-                          {l.muted ? " · muted" : ""}
-                        </span>
-                      </button>
-                      <label className="studio-check">
-                        <input
-                          aria-label={`Mute ${l.name}`}
-                          type="checkbox"
-                          checked={l.muted}
-                          disabled={busy}
-                          onChange={(e) => actions.updateLayer(l.id, { muted: e.target.checked })}
-                        />
-                        Mute
-                      </label>
-                    </div>
-                    <Pattern
-                      layer={l}
-                      duration={duration}
-                      position={transport.absolutePosition}
-                      expanded
-                      onSelect={() => {
-                        if (!busy) actions.selectLayer(l.id);
-                      }}
-                    />
-                  </section>
-                ))}
-                <Button
-                  variant="outline"
-                  className="studio-add-row"
-                  disabled={busy}
-                  onClick={() => setSheet("add")}
-                >
-                  <Plus /> Add a layer
-                </Button>
-              </div>
-              {layerControls}
-            </>
-          )}
+                      />
+                    </section>
+                  ))}
+                  <Button
+                    variant="outline"
+                    className="studio-add-row"
+                    disabled={busy}
+                    onClick={() => setSheet("add")}
+                  >
+                    <Plus /> Add a layer
+                  </Button>
+                </div>
+                {layerControls}
+              </>
+            )}
+          </div>
         </main>
 
         <footer className="studio-footer">

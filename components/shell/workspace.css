@@ -48,40 +48,41 @@
 .workspace-navigation {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 5px;
+  gap: 0;
   align-items: center;
   margin-bottom: 10px;
-  padding: 4px;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--surface-1);
+  border-bottom: 1px solid var(--border);
 }
 .workspace-navigation button {
   display: flex;
   align-items: center;
-  min-height: 44px;
+  min-height: 48px;
   width: 100%;
   justify-content: center;
   gap: 10px;
-  border: 1px solid transparent;
-  border-radius: 10px;
+  border: 1px solid var(--border);
+  border-bottom: 3px solid transparent;
+  border-radius: 10px 10px 0 0;
   padding: 8px 11px;
   text-align: left;
   font-size: 13px;
   font-weight: 650;
   color: var(--text);
-  background: transparent;
+  background: var(--surface-1);
   transition:
     background-color 150ms ease,
     border-color 150ms ease;
 }
-.workspace-navigation button[aria-pressed="true"] {
-  color: var(--text);
-  background: var(--surface-2);
-  border-color: var(--text-muted);
+.workspace-navigation button[aria-selected="true"] {
+  color: var(--bg);
+  background: var(--text);
+  border-color: var(--text);
 }
 .workspace-navigation button:hover:not(:disabled) {
-  border-color: var(--text);
+  border-bottom-color: var(--text-muted);
+}
+.workspace-panel {
+  display: contents;
 }
 .workspace-navigation button:disabled {
   opacity: 0.5;

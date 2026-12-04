@@ -53,14 +53,14 @@ export function SoundboardApp({ whatsNew }: { whatsNew: string[] }) {
  * @remarks
  * Only one surface is mounted at once, so their monitoring-volume effects cannot compete.
  * Studio persists completed edits before unmount; the soundboard provider retains its profiles.
- * Returning restores keyboard focus to the control that originally launched Studio.
+ * Returning restores keyboard focus to the selected Soundboard tab.
  */
 function Workspace({ whatsNew }: { whatsNew: string[] }) {
   const [studio, setStudio] = useState(false);
   const previous = useRef(studio);
   useEffect(() => {
     if (previous.current && !studio)
-      document.querySelector<HTMLButtonElement>("[data-studio-entry]")?.focus();
+      document.querySelector<HTMLButtonElement>("[data-soundboard-entry]")?.focus();
     previous.current = studio;
   }, [studio]);
   return studio ? (
@@ -188,9 +188,16 @@ function Shell({ whatsNew, onStudio }: { whatsNew: string[]; onStudio: () => voi
         )}
         aria-label="Soundboard"
       >
-        {/* The visible wordmark heading lives in the play-mode top bar only. */}
-        {(focus || editing) && <h1 className="sr-only">FidgetBeatz</h1>}
-        <PadGrid />
+        <div
+          className="workspace-panel"
+          role={showChrome && !editing ? "tabpanel" : undefined}
+          id="workspace-panel-soundboard"
+          aria-labelledby={showChrome && !editing ? "workspace-tab-soundboard" : undefined}
+        >
+          {/* The visible wordmark heading lives in the play-mode top bar only. */}
+          {(focus || editing) && <h1 className="sr-only">FidgetBeatz</h1>}
+          <PadGrid />
+        </div>
       </main>
 
       {showChrome && (

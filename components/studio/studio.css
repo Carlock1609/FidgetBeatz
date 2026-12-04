@@ -429,7 +429,7 @@
   font-size: 12px;
   line-height: 1.6;
 }
-.studio-main > .studio-help {
+.studio-main > .workspace-panel > .studio-help {
   font-size: 10px;
   padding: 9px 0;
 }

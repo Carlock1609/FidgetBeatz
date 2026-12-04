@@ -182,13 +182,13 @@ async function openStudio(page: Page) {
   await page.route(/^(?!http:\/\/localhost:4173).*/, (route) => route.abort());
   await page.goto("/");
   const navigation = page.getByRole("navigation", { name: "Workspaces", exact: true });
-  await expect(navigation.getByRole("button", { name: "Soundboard", exact: true })).toHaveAttribute(
-    "aria-pressed",
+  await expect(navigation.getByRole("tab", { name: "Soundboard", exact: true })).toHaveAttribute(
+    "aria-selected",
     "true",
   );
-  await navigation.getByRole("button", { name: "Studio", exact: true }).click();
-  await expect(navigation.getByRole("button", { name: "Studio", exact: true })).toHaveAttribute(
-    "aria-pressed",
+  await navigation.getByRole("tab", { name: "Studio", exact: true }).click();
+  await expect(navigation.getByRole("tab", { name: "Studio", exact: true })).toHaveAttribute(
+    "aria-selected",
     "true",
   );
   await expect(page.getByTestId("studio")).toBeVisible();
@@ -228,7 +228,7 @@ test("idle audition and view changes preserve the empty project", async ({ page 
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Pads", exact: true }).click();
   await expect(page.getByRole("button", { name: "Record", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Soundboard", exact: true }).click();
+  await page.getByRole("tab", { name: "Soundboard", exact: true }).click();
   await expect(page.getByTestId("pad")).toHaveCount(12);
 });
 
@@ -260,7 +260,7 @@ test("record, finish, recover locally and export a real WAV while listening is m
   await page.getByRole("button", { name: "Edit hits", exact: true }).click();
   await expect(page.getByTestId("hit-row")).toHaveCount(1);
   await page.reload();
-  await page.getByRole("button", { name: "Studio", exact: true }).click();
+  await page.getByRole("tab", { name: "Studio", exact: true }).click();
   await page.getByRole("button", { name: "Layers", exact: true }).click();
   await page.getByRole("button", { name: "Edit hits", exact: true }).click();
   await expect(page.getByTestId("hit-row")).toHaveCount(1);
@@ -295,6 +295,37 @@ test("Undo last take recovers the layer before a recording", async ({ page }) =>
   await expect(page.getByTestId("hit-row")).toHaveCount(0);
 });
 
+test("workspace tabs keep exactly one selection and support keyboard activation", async ({
+  page,
+}) => {
+  await page.route(/^(?!http:\/\/localhost:4173).*/, (route) => route.abort());
+  await page.goto("/");
+  const tabs = page.getByRole("tablist", { name: "Workspace", exact: true });
+  const soundboard = tabs.getByRole("tab", { name: "Soundboard", exact: true });
+  const studio = tabs.getByRole("tab", { name: "Studio", exact: true });
+  await expect(tabs.getByRole("tab")).toHaveCount(2);
+  await expect(tabs.getByRole("tab", { selected: true })).toHaveCount(1);
+  await soundboard.focus();
+  await soundboard.press("ArrowRight");
+  await expect(studio).toBeFocused();
+  await expect(soundboard).toHaveAttribute("aria-selected", "true");
+  await studio.press("Enter");
+  await expect(studio).toHaveAttribute("aria-selected", "true");
+  await expect(tabs.getByRole("tab", { selected: true })).toHaveCount(1);
+  await expect(page.getByRole("tabpanel", { name: "Studio", exact: true })).toBeAttached();
+  await expect(studio).toBeFocused();
+  await studio.press("Home");
+  await expect(soundboard).toBeFocused();
+  await soundboard.press("End");
+  await expect(studio).toBeFocused();
+  await studio.press("ArrowLeft");
+  await soundboard.press("Space");
+  await expect(soundboard).toHaveAttribute("aria-selected", "true");
+  await expect(soundboard).toBeFocused();
+  await expect(tabs.getByRole("tab", { selected: true })).toHaveCount(1);
+  await expect(page.getByRole("tabpanel", { name: "Soundboard", exact: true })).toBeAttached();
+});
+
 test("workspace header stays anchored when switching Soundboard and Studio", async ({ page }) => {
   await page.route(/^(?!http:\/\/localhost:4173).*/, (route) => route.abort());
   await page.goto("/");
@@ -316,10 +347,10 @@ test("workspace header stays anchored when switching Soundboard and Studio", asy
         navigation.boundingBox(),
       ]);
     const soundboard = await bounds();
-    await navigation.getByRole("button", { name: "Studio", exact: true }).click();
+    await navigation.getByRole("tab", { name: "Studio", exact: true }).click();
     await expect(page.getByTestId("studio")).toBeVisible();
     await expect.poll(bounds).toEqual(soundboard);
-    await navigation.getByRole("button", { name: "Soundboard", exact: true }).click();
+    await navigation.getByRole("tab", { name: "Soundboard", exact: true }).click();
     await expect(page.getByRole("main", { name: "Soundboard", exact: true })).toBeVisible();
     await expect.poll(bounds).toEqual(soundboard);
   }
@@ -684,7 +715,7 @@ test("capture Soundboard and Studio views at portrait, landscape and desktop siz
     await page.screenshot({ path: `/tmp/fidgetbeatz-studio-${name}-layers.png`, fullPage: true });
     await page.getByRole("button", { name: "Pads", exact: true }).click();
   }
-  await page.getByRole("button", { name: "Soundboard", exact: true }).click();
+  await page.getByRole("tab", { name: "Soundboard", exact: true }).click();
   await expect(page.getByTestId("pad")).toHaveCount(12);
   for (const [name, viewport] of [
     ["portrait", { width: 393, height: 844 }],
@@ -736,8 +767,8 @@ test("workspace navigation preserves saved profiles and auditions never record S
   );
   const original = await savedProject(page);
   const navigation = page.getByRole("navigation", { name: "Workspaces", exact: true });
-  await expect(navigation.getByRole("button", { name: "Soundboard", exact: true })).toHaveAttribute(
-    "aria-pressed",
+  await expect(navigation.getByRole("tab", { name: "Soundboard", exact: true })).toHaveAttribute(
+    "aria-selected",
     "true",
   );
   await page.getByRole("button", { name: /^Profile:/ }).click();
@@ -765,14 +796,14 @@ test("workspace navigation preserves saved profiles and auditions never record S
     profile.pads[0]!.soundId!,
   );
   expect(await savedProject(page)).toEqual(original);
-  await navigation.getByRole("button", { name: "Studio", exact: true }).click();
-  await expect(navigation.getByRole("button", { name: "Studio", exact: true })).toHaveAttribute(
-    "aria-pressed",
+  await navigation.getByRole("tab", { name: "Studio", exact: true }).click();
+  await expect(navigation.getByRole("tab", { name: "Studio", exact: true })).toHaveAttribute(
+    "aria-selected",
     "true",
   );
   await expect(page.getByTestId("studio-pad")).toHaveCount(1);
   expect(await savedProject(page)).toEqual(original);
-  await navigation.getByRole("button", { name: "Soundboard", exact: true }).click();
+  await navigation.getByRole("tab", { name: "Soundboard", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Profile: My Synthwave", exact: true }),
   ).toBeVisible();
@@ -925,7 +956,7 @@ test("a saved 24-pad soundboard imports explicitly with gain snapshots independe
   await expect(hitGain).toHaveValue("200");
   await expect(hitGain).toHaveAttribute("max", "200");
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Soundboard", exact: true }).click();
+  await page.getByRole("tab", { name: "Soundboard", exact: true }).click();
   await expect(page.getByTestId("pad")).toHaveCount(24);
   await page.getByRole("button", { name: "Edit pads", exact: true }).click();
   await page.getByTestId("edit-pad").first().click();
@@ -942,7 +973,7 @@ test("a saved 24-pad soundboard imports explicitly with gain snapshots independe
         ?.volume;
     })
     .toBe(0.01);
-  await page.getByRole("button", { name: "Studio", exact: true }).click();
+  await page.getByRole("tab", { name: "Studio", exact: true }).click();
   expect((await savedProject(page)).layers[1]).toEqual(imported);
 });
 
@@ -963,7 +994,7 @@ test("unavailable sounds reject a saved-board import without damaging Studio rec
   ).toBeVisible();
   expect(await savedProject(page)).toEqual(original);
   await page.reload();
-  await page.getByRole("button", { name: "Studio", exact: true }).click();
+  await page.getByRole("tab", { name: "Studio", exact: true }).click();
   await expect(page.getByTestId("studio")).toBeVisible();
   expect(await savedProject(page)).toEqual(original);
   await expect(
