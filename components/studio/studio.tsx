@@ -406,6 +406,26 @@ export function Studio({ onExit }: { onExit: () => void }) {
                 {layer?.hits.length ? "Add hits" : "Record"}
               </Button>
             )}
+            {/* Take undo stays beside capture controls and preserves other layers and mixer settings. */}
+            <Button
+              variant="outline"
+              className="studio-undo-take"
+              disabled={!studio.canUndoTake || busy}
+              onClick={actions.undoLastTake}
+              aria-describedby="studio-take-undo-help"
+              title={
+                studio.canUndoTake
+                  ? "Restore this layer to before the latest completed take"
+                  : "No completed take to undo in this session"
+              }
+            >
+              <Undo2 aria-hidden /> Undo last take
+            </Button>
+            <span id="studio-take-undo-help" className="sr-only">
+              {studio.canUndoTake
+                ? "Restores the latest take's layer hits, loop length and start offset. Other layers, pad settings and mixer levels stay unchanged."
+                : "Available after completing a recording take in this session."}
+            </span>
           </div>
           <div
             className="studio-clock"
@@ -735,10 +755,6 @@ export function Studio({ onExit }: { onExit: () => void }) {
           </Button>
           {/* Monitoring gain is immediate and independent of the recorded layer/hit gains. */}
           <div className="studio-listening-volume" role="group" aria-label="Listening volume">
-            <div className="studio-listening-label">
-              <span>Listening volume</span>
-              <output>{Math.round(project.settings.masterVolume * 100)}%</output>
-            </div>
             <div className="studio-listening-slider">
               {project.settings.masterVolume === 0 ? (
                 <VolumeX aria-hidden />
@@ -759,20 +775,6 @@ export function Studio({ onExit }: { onExit: () => void }) {
             </div>
           </div>
         </footer>
-        {!focus && (
-          <div className="studio-project-bar">
-            <button type="button" onClick={() => setSheet("project")}>
-              Local draft · Project menu
-            </button>
-            <button
-              type="button"
-              disabled={!studio.canUndoTake || busy}
-              onClick={actions.undoLastTake}
-            >
-              <Undo2 /> Undo last take
-            </button>
-          </div>
-        )}
       </div>
 
       <Dialog

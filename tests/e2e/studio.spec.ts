@@ -334,9 +334,32 @@ test("record, finish, recover locally and export a real WAV while listening is m
 
 test("Undo last take recovers the layer before a recording", async ({ page }) => {
   await openStudio(page);
+  const transport = page.getByRole("region", { name: "Studio transport", exact: true });
+  const undo = transport.getByRole("button", { name: "Undo last take", exact: true });
+  await expect(undo).toBeDisabled();
   await recordOneHit(page);
   await page.getByRole("button", { name: "Stop", exact: true }).click();
-  await page.getByRole("button", { name: "Undo last take", exact: true }).click();
+  await expect(undo).toBeEnabled();
+  for (const viewport of [
+    { width: 320, height: 700 },
+    { width: 393, height: 844 },
+    { width: 700, height: 854 },
+    { width: 852, height: 393 },
+    { width: 1280, height: 720 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await expect(undo).toBeInViewport({ ratio: 1 });
+    const bounds = await undo.boundingBox();
+    expect(bounds!.height).toBeGreaterThanOrEqual(44);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+  }
+  await page.getByRole("button", { name: "Recording focus", exact: true }).click();
+  await expect(undo).toBeVisible();
+  await undo.click();
+  await expect(undo).toBeDisabled();
+  await page.getByRole("button", { name: "Exit recording focus", exact: true }).click();
   await expect(page.getByRole("button", { name: "Record", exact: true })).toBeVisible();
   await page.getByRole("tab", { name: "Layers", exact: true }).click();
   await page.getByRole("button", { name: "Edit hits", exact: true }).click();

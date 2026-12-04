@@ -4,9 +4,11 @@ Implemented on `codex/studio-layering-design` following the December 2, 2026 Stu
 
 ## Shared Soundboard / Studio flow — December 3 UI revision
 
+Undo last take is a bordered transport action beside Play and Record/Add hits, available in recording focus as well. It enables after a completed take and disables during capture or when no session take is available. The footer contains only focus and the speaker/volume slider; its accessible volume name remains available without visible label/percentage copy. Project actions live in the header menu.
+
 Both workspaces use a shared spacing scale: 8px between related rows, 12px between major sections, and matching responsive pad gaps. Short screens use 4px row gaps and 8px section gaps to preserve touch targets. Studio row gaps come from the layout rather than stacked per-row margins; Soundboard uses the same row gap on either side of its preset divider.
 
-The transport groups the explicitly labeled Metronome On/Off toggle beside tempo. Listening volume is an always-visible footer slider using the same control as Soundboard, with a speaker/mute icon, explicit label and percentage. Changes apply immediately, including mute at zero. Timing & listening still provides precise monitoring gain, metronome level and count-in settings; monitoring gain remains excluded from WAV exports.
+The transport groups the explicitly labeled Metronome On/Off toggle beside tempo. Listening volume is an always-visible footer slider using the same control as Soundboard, with a speaker/mute icon and an accessible label. Changes apply immediately, including mute at zero. Timing & listening still provides precise monitoring gain, metronome level and count-in settings; monitoring gain remains excluded from WAV exports.
 
 The workspace and Pads / Layers tab strips share their selected highlight, flush square center seam, rounded outer corners, and explicit keyboard activation. Each strip always has exactly one selected view; moving keyboard focus alone does not switch it.
 
