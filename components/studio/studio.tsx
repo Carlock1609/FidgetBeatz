@@ -15,7 +15,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -27,9 +27,16 @@ import { useBoardState } from "@/features/soundboard/board-provider";
 import { PRESETS } from "@/data/presets";
 import { getSound } from "@/data/sounds/catalog";
 import { useAudioEngine } from "@/hooks/use-audio-engine";
+import { usePadHotkeys } from "@/hooks/use-pad-hotkeys";
+import { PAD_HOTKEY_OPTIONS, resolvePadHotkeys } from "@/lib/utils/pad-hotkeys";
 import { useStudio } from "@/features/studio/use-studio";
 import { PAD_COLORS } from "@/types";
-import { STUDIO_LIMITS, songLength, type StudioLayer } from "@/features/studio/model";
+import {
+  STUDIO_LIMITS,
+  songLength,
+  type StudioLayer,
+  type StudioPad,
+} from "@/features/studio/model";
 import "./studio.css";
 
 /** Formats presentation time only; scheduling retains full AudioContext precision. */
@@ -192,8 +199,13 @@ function Pattern({
  * playback, while explicit recording actions own capture. Leaving an unfinished take requires
  * confirmation, then stops transport before calling `onExit`; hook cleanup releases Studio buses.
  * Saved soundboards are copied only through the explicit Add layer source picker, never on entry.
+ * Resolved shortcut labels describe the current layer snapshot; keyboard playback is disabled in
+ * Layers and all sheets, while pointer and keyboard capture share the same explicit take rules.
+ * Catalog sound descriptions are accessible through unique per-pad references without changing
+ * the visible sound names or adding text to the performance face.
  */
 export function Studio({ onExit }: { onExit: () => void }) {
+  const padDescriptionId = useId();
   const board = useBoardState();
   const engine = useAudioEngine();
   const studio = useStudio(engine);
@@ -218,6 +230,7 @@ export function Studio({ onExit }: { onExit: () => void }) {
   } | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
+  const padButtons = useRef(new Map<string, HTMLButtonElement>());
   const busy =
     studio.preparing || ["count-in", "recording", "finishing"].includes(transport.status);
   const recording = transport.status === "recording" || transport.status === "finishing";
@@ -226,6 +239,22 @@ export function Studio({ onExit }: { onExit: () => void }) {
   const totalHits = project.layers.reduce((total, l) => total + l.hits.length, 0);
   const chosenHit = layer?.hits.find((hit) => hit.id === hitId);
   const padSounds = layer?.pads.map((pad) => pad.soundId ?? "").join("|") ?? "";
+  const hotkeys = resolvePadHotkeys(layer?.pads ?? []);
+  // Keyboard and pointer gestures enter the same explicit capture path. Sheets and Layers
+  // never audition a hidden pad, and the ref-driven flash does not wait for a React render.
+  const triggerHotkey = useCallback(
+    (pad: StudioPad) => {
+      if (!pad.soundId) return;
+      actions.trigger(pad);
+      flashPad(padButtons.current.get(pad.id) ?? null);
+    },
+    [actions],
+  );
+  usePadHotkeys(
+    layer?.pads ?? [],
+    triggerHotkey,
+    studio.hydrated && view === "pads" && !sheet && !confirmation && !studio.preparing,
+  );
   const canMutate = !busy && transport.status === "stopped";
   const bars = (length: number) => Math.max(1, Math.round(length / bar));
   const extending = takeMode === "replace" || !layer?.hits.length;
@@ -580,8 +609,14 @@ export function Studio({ onExit }: { onExit: () => void }) {
                       ? `From ${layer.sourceProfileName}`
                       : (PRESETS.find((p) => p.id === layer?.presetId)?.name ?? "Select a layer")}
                   </span>
-                  <button type="button" disabled={!layer || busy} onClick={() => setSheet("layer")}>
-                    Layer menu ⌄
+                  <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    disabled={!layer || busy}
+                    onClick={() => setSheet("layer")}
+                  >
+                    <span>Layer menu</span>
+                    <ChevronDown aria-hidden="true" />
                   </button>
                 </div>
                 {layer ? (
@@ -596,37 +631,56 @@ export function Studio({ onExit }: { onExit: () => void }) {
                     }
                   >
                     {layer.pads.map((pad, index) => (
-                      <button
-                        type="button"
-                        key={pad.id}
-                        data-testid="studio-pad"
-                        data-color={pad.color}
-                        className={`pad studio-pad${pad.soundId ? "" : "pad-empty"}`}
-                        aria-label={`Play ${getSound(pad.soundId ?? "")?.category ?? "sound"} ${pad.label}`}
-                        disabled={!pad.soundId}
-                        onPointerDown={(e) => {
-                          if (e.button !== 0) return;
-                          actions.trigger(pad);
-                          flashPad(e.currentTarget);
-                        }}
-                        onClick={(e) => {
-                          if (e.detail === 0) {
+                      <div key={pad.id} className="studio-pad-cell">
+                        <button
+                          ref={(element) => {
+                            if (element) padButtons.current.set(pad.id, element);
+                            else padButtons.current.delete(pad.id);
+                          }}
+                          type="button"
+                          aria-keyshortcuts={hotkeys[index] ?? undefined}
+                          data-testid="studio-pad"
+                          data-pad-id={pad.id}
+                          data-sound-id={pad.soundId ?? undefined}
+                          data-color={pad.color}
+                          className={`pad studio-pad${pad.soundId ? "" : "pad-empty"}`}
+                          aria-label={`Play ${getSound(pad.soundId ?? "")?.category ?? "sound"} ${pad.label}`}
+                          aria-describedby={`${padDescriptionId}-${index}`}
+                          disabled={!pad.soundId}
+                          onPointerDown={(e) => {
+                            if (e.button !== 0) return;
                             actions.trigger(pad);
                             flashPad(e.currentTarget);
-                          }
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.repeat && (e.key === " " || e.key === "Enter")) e.preventDefault();
-                        }}
-                        onContextMenu={(e) => e.preventDefault()}
-                        style={{ "--pad-index": index } as CSSProperties}
-                      >
-                        <span className="studio-pad-category" aria-hidden="true">
-                          {getSound(pad.soundId ?? "")?.category ?? "sound"}
-                          <span className="pad-led" />
-                        </span>{" "}
-                        <span className="studio-pad-label">{pad.label || "Empty"}</span>
-                      </button>
+                          }}
+                          onClick={(e) => {
+                            if (e.detail === 0) {
+                              actions.trigger(pad);
+                              flashPad(e.currentTarget);
+                            }
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.repeat && (e.key === " " || e.key === "Enter"))
+                              e.preventDefault();
+                          }}
+                          onContextMenu={(e) => e.preventDefault()}
+                          style={{ "--pad-index": index } as CSSProperties}
+                        >
+                          <span className="studio-pad-category" aria-hidden="true">
+                            {getSound(pad.soundId ?? "")?.category ?? "sound"}
+                            <span className="pad-led" />
+                          </span>{" "}
+                          <span className="studio-pad-label">{pad.label || "Empty"}</span>
+                        </button>
+                        {hotkeys[index] && (
+                          <kbd className="studio-pad-hotkey" data-color={pad.color} aria-hidden>
+                            {hotkeys[index]!.toUpperCase()}
+                          </kbd>
+                        )}
+                        <span id={`${padDescriptionId}-${index}`} className="sr-only">
+                          {getSound(pad.soundId)?.description ??
+                            (pad.soundId ? "Sound unavailable." : "No sound assigned.")}
+                        </span>
+                      </div>
                     ))}
                   </div>
                 ) : (
@@ -793,7 +847,7 @@ export function Studio({ onExit }: { onExit: () => void }) {
                 : sheet === "hits"
                   ? "Edit hits"
                   : sheet === "pads"
-                    ? "Default pad volume"
+                    ? "Pad settings"
                     : sheet === "project"
                       ? "Studio project"
                       : "Layer settings"
@@ -981,7 +1035,7 @@ export function Studio({ onExit }: { onExit: () => void }) {
               </p>
               {layerControls}
               <Button variant="outline" disabled={busy} onClick={() => setSheet("pads")}>
-                Default pad volume
+                Pad settings
               </Button>
               <Button
                 variant="outline"
@@ -1040,10 +1094,10 @@ export function Studio({ onExit }: { onExit: () => void }) {
           {sheet === "pads" && layer && (
             <div className="studio-form">
               <p className="studio-help">
-                Set how loudly each pad plays and records its next hits. Previously recorded hits
-                keep their individual volumes.
+                Set each pad’s keyboard shortcut, future-hit volume and color. Previously recorded
+                hits keep their sounds, timing, volumes and colors.
               </p>
-              {layer.pads.map((pad) => (
+              {layer.pads.map((pad, index) => (
                 <div key={pad.id}>
                   <Volume
                     label={`${pad.label} default volume`}
@@ -1052,6 +1106,30 @@ export function Studio({ onExit }: { onExit: () => void }) {
                     disabled={busy}
                     onChange={(volume) => actions.updatePad(layer.id, pad.id, { volume })}
                   />
+                  <label className="studio-field">
+                    {pad.label} keyboard shortcut
+                    <select
+                      aria-label={`${pad.label} keyboard shortcut`}
+                      value={hotkeys[index] ?? ""}
+                      disabled={busy}
+                      onChange={(e) =>
+                        actions.updatePad(layer.id, pad.id, { hotkey: e.target.value || null })
+                      }
+                    >
+                      <option value="">No shortcut</option>
+                      {PAD_HOTKEY_OPTIONS.map((key) => (
+                        <option
+                          key={key}
+                          value={key}
+                          disabled={hotkeys.some(
+                            (assigned, padIndex) => padIndex !== index && assigned === key,
+                          )}
+                        >
+                          {key.toUpperCase()}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                   <label className="studio-field">
                     {pad.label} pad color
                     <select

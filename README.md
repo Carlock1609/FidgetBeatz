@@ -21,6 +21,10 @@ FidgetBeatz is a mobile-first, browser-based beat-making playground. Tap colorfu
 
 **Studio:** choose Studio from the soundboard to record independently repeating layers, add another preset, mix, edit hit volumes and download a WAV. New takes start on a bar after your count-in; Finish loop commits at the next bar. Editable drafts recover in this browser. The initial limits are 30 layers and a 60-second song window. See the [recording, recovery and export rules](docs/studio-runtime.md). Real-phone audio validation remains open. Later phases cover accounts/community and custom sounds; guided play remains on hold.
 
+**Keyboard:** play Soundboard and Studio pads with the visible key labels (defaults: 1–0, Q–P, A/S/D/F). In Edit pad, choose a unique letter/digit or No shortcut, then Save the profile. Keys follow reordered pads and copy into new Studio layers; existing layers have their own shortcut settings.
+
+**Use your own agent:** choose **Copy profile for AI** in the profile menu to copy saved hotkeys, pad settings, sound descriptions, documented pitches and sample durations. Paste the text into your agent; browser control is still needed to play. A selectable text fallback works when automatic clipboard access is unavailable. See [the profile handoff contract](docs/profiles-and-presets.md#9-descriptive-profile-handoff-for-external-agents).
+
 **Design:** existing UI is the baseline; current Figma references and Studio layout work are tracked in [docs/figma-handoff.md](docs/figma-handoff.md).
 
 ## Tech stack

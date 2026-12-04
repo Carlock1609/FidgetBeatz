@@ -29,6 +29,33 @@ describe("LocalProfileStore", () => {
     expect(loaded.state).toEqual(state);
   });
 
+  it("loads legacy defaults and repairs bad/duplicate shortcut metadata without discarding pads", () => {
+    const state = createDefaultState();
+    const raw = JSON.parse(JSON.stringify(state)) as {
+      profiles: { pads: Record<string, unknown>[] }[];
+    };
+    for (const pad of raw.profiles[0]!.pads) delete pad.hotkey;
+    raw.profiles[0]!.pads[0]!.hotkey = "Z";
+    raw.profiles[0]!.pads[1]!.hotkey = "z";
+    raw.profiles[0]!.pads[2]!.hotkey = { invalid: true };
+    raw.profiles[0]!.pads[3]!.hotkey = null;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(raw));
+    const loaded = store.load();
+    expect(loaded.issue).toBeNull();
+    expect(loaded.state.profiles[0]!.pads.map((pad) => pad.id)).toEqual(
+      state.profiles[0]!.pads.map((pad) => pad.id),
+    );
+    expect(loaded.state.profiles[0]!.pads.slice(0, 5).map((pad) => pad.hotkey)).toEqual([
+      "z",
+      null,
+      null,
+      null,
+      "5",
+    ]);
+    expect(store.save(loaded.state)).toBe(true);
+    expect(store.load().state).toEqual(loaded.state);
+  });
+
   it("backs up invalid JSON and recovers with defaults", () => {
     localStorage.setItem(STORAGE_KEY, "{not json");
     const result = store.load();

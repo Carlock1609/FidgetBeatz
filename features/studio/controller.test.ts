@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { AudioEngine } from "@/lib/audio/audio-engine";
 import type { Profile } from "@/types";
+import { createDefaultState } from "@/lib/storage/defaults";
 import { StudioController } from "./controller";
 import {
   createProject,
@@ -58,6 +59,48 @@ function recordedProject() {
 }
 beforeEach(() => localStorage.clear());
 describe("Saved soundboard layer handoff", () => {
+  it("copies hotkeys independently, rejects conflicts without saving and keeps recorded hits unchanged", () => {
+    const { controller } = setup(recordedProject());
+    const layer = controller.getSnapshot().project.layers[0]!;
+    const hits = structuredClone(layer.hits);
+    const stored = localStorage.getItem(STUDIO_STORAGE_KEY);
+    controller.updatePad(layer.id, layer.pads[0]!.id, { hotkey: "2" });
+    expect(controller.getSnapshot().error).toMatch(/already assigned/);
+    expect(localStorage.getItem(STUDIO_STORAGE_KEY)).toBe(stored);
+    controller.updatePad(layer.id, layer.pads[0]!.id, { hotkey: "Z" });
+    expect(controller.getSnapshot().project.layers[0]!.pads[0]!.hotkey).toBe("z");
+    expect(controller.getSnapshot().project.layers[0]!.hits).toEqual(hits);
+    expect(recoverProject(localStorage).status).toBe("recovered");
+    const profile = { ...createDefaultState().profiles[0]! };
+    profile.pads[0]!.hotkey = "x";
+    controller.addProfileLayer(profile);
+    const imported = controller.getSnapshot().project.layers.at(-1)!;
+    expect(imported.pads[0]!.hotkey).toBe("x");
+    profile.pads[0]!.hotkey = "z";
+    expect(imported.pads[0]!.hotkey).toBe("x");
+  });
+  it("repairs only hotkey metadata in recovered Studio pads and retains all source events", () => {
+    const project = recordedProject();
+    const raw = JSON.parse(JSON.stringify(project)) as {
+      layers: { pads: Record<string, unknown>[] }[];
+    };
+    for (const pad of raw.layers[0]!.pads) delete pad.hotkey;
+    raw.layers[0]!.pads[0]!.hotkey = 42;
+    raw.layers[0]!.pads[1]!.hotkey = "Z";
+    raw.layers[0]!.pads[2]!.hotkey = "z";
+    localStorage.setItem(STUDIO_STORAGE_KEY, JSON.stringify(raw));
+    const result = recoverProject(localStorage);
+    expect(result.status).toBe("recovered");
+    if (result.status === "recovered") {
+      expect(result.project.layers[0]!.hits).toEqual(project.layers[0]!.hits);
+      expect(result.project.layers[0]!.pads.slice(0, 4).map((pad) => pad.hotkey)).toEqual([
+        null,
+        "z",
+        null,
+        "4",
+      ]);
+    }
+  });
   const profile = (): Profile => ({
     id: "saved-board",
     name: "My live kit",

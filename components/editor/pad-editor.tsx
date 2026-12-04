@@ -8,12 +8,17 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useBoardDispatch, useBoardState } from "@/features/soundboard/board-provider";
 import { useAudioEngine } from "@/hooks/use-audio-engine";
 import { cn } from "@/lib/utils/cn";
+import { PAD_HOTKEY_OPTIONS, resolvePadHotkeys } from "@/lib/utils/pad-hotkeys";
 import { LIMITS, PAD_COLORS, type SoundId } from "@/types";
 import { SoundPicker } from "./sound-picker";
 
 /**
- * Edit sheet for the selected pad: label, sound (with preview), color, position and removal.
- * Move buttons are the accessible alternative to drag and drop.
+ * Edit the selected profile pad, including its saved keyboard shortcut and audition defaults.
+ *
+ * @remarks
+ * Shortcut choices are unique within the resolved draft board. No shortcut explicitly clears
+ * an assignment instead of falling back to its legacy slot. Save/Cancel still owns persistence;
+ * opening this sheet never records a hit. Move buttons remain the alternative to dragging.
  */
 export function PadEditor() {
   const state = useBoardState();
@@ -22,6 +27,7 @@ export function PadEditor() {
   const pads = state.draft ?? [];
   const index = pads.findIndex((p) => p.id === state.selectedPadId);
   const pad = index === -1 ? undefined : pads[index];
+  const hotkeys = resolvePadHotkeys(pads);
 
   // Previews aren't on the tap hot path, so waiting for the decode here is fine.
   const preview = useCallback(
@@ -109,6 +115,36 @@ export function PadEditor() {
               />
               <p className="text-xs text-muted">
                 Balance this pad against the others. 100% is the original level.
+              </p>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs text-muted" htmlFor="pad-hotkey">
+                Keyboard shortcut
+              </label>
+              <select
+                id="pad-hotkey"
+                value={hotkeys[index] ?? ""}
+                onChange={(e) =>
+                  dispatch({ type: "setPadHotkey", padId: pad.id, hotkey: e.target.value || null })
+                }
+                className="h-11 w-full rounded-control border border-border bg-surface-2 px-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              >
+                <option value="">No shortcut</option>
+                {PAD_HOTKEY_OPTIONS.map((key) => (
+                  <option
+                    key={key}
+                    value={key}
+                    disabled={hotkeys.some(
+                      (assigned, padIndex) => padIndex !== index && assigned === key,
+                    )}
+                  >
+                    {key.toUpperCase()}
+                  </option>
+                ))}
+              </select>
+              <p className="mt-1.5 text-xs text-muted">
+                Each key plays one pad. Keys already used by another pad are unavailable.
               </p>
             </div>
 

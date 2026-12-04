@@ -46,6 +46,8 @@ interface Pad {
   soundId: SoundId | null; // null = empty pad
   label: string; // ≤ 16 chars, defaults to sound name
   color: PadColor; // defaults from sound category
+  volume?: number; // 0–2, missing = 100%
+  hotkey?: string | null; // lowercase letter/digit; null = unassigned; missing = legacy slot
 }
 
 interface PresetDefinition {
@@ -148,16 +150,17 @@ First run creates **three** profiles so users discover variety without clutter: 
 
 ## 7. User operations
 
-| Operation                | Behavior                                                                              |
-| ------------------------ | ------------------------------------------------------------------------------------- |
-| Switch profile           | Instant; preloads that board's sounds; animates the grid                              |
-| Load preset into profile | Confirm if the profile has unsaved/custom changes; replaces pads, sets `basePresetId` |
-| Reset to preset          | Confirm; restores pads from `basePresetId`                                            |
-| Create profile           | Disabled at 5; asks for name + starting preset                                        |
-| Rename profile           | Inline dialog; validates length; trims whitespace                                     |
-| Delete profile           | Confirm; disabled when only one remains                                               |
-| Edit Mode → Save         | Draft becomes the profile; persisted                                                  |
-| Edit Mode → Cancel       | Draft discarded (confirm if there are changes)                                        |
+| Operation                | Behavior                                                                                                                      |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| Switch profile           | Instant; preloads that board's sounds; animates the grid                                                                      |
+| Load preset into profile | Confirm if the profile has unsaved/custom changes; replaces pads, sets `basePresetId`                                         |
+| Reset to preset          | Confirm; restores pads from `basePresetId`                                                                                    |
+| Create profile           | Disabled at 5; asks for name + starting preset                                                                                |
+| Rename profile           | Inline dialog; validates length; trims whitespace                                                                             |
+| Delete profile           | Confirm; disabled when only one remains                                                                                       |
+| Copy profile for AI      | Copy the active saved profile's pad map, settings and sound descriptions; manual text fallback if clipboard access is blocked |
+| Edit Mode → Save         | Draft becomes the profile; persisted                                                                                          |
+| Edit Mode → Cancel       | Draft discarded (confirm if there are changes)                                                                                |
 
 ## 8. Implementation notes (2026-10-18)
 
@@ -169,3 +172,22 @@ First run creates **three** profiles so users discover variety without clutter: 
 - **"Customized"** means the profile's pads (sound, label, color, order) differ from its base preset. That drives the Reset chip and the confirm dialog when loading a different preset.
 - **Large boards:** boards with more than 16 pads use at least 4 columns on phones, so pads stay at least 64 px tall.
 - **Tests:** `lib/storage/profile-store.test.ts` (10 tests), `features/soundboard/board-reducer.test.ts` (14 tests), and the preset integrity tests in `data/sounds/catalog.test.ts`.
+
+## 9. Descriptive profile handoff for external agents
+
+The profile menu's **Copy profile for AI** action copies an explicit snapshot of the active saved profile. It includes stable pad IDs and one-based order, responsive columns, custom labels/colors, resolved saved hotkeys (including unassigned keys), future-hit pad gain, sound IDs and catalog descriptions. Empty and unavailable sound slots remain explicit instead of disappearing. The current Soundboard listening volume is included separately; other profiles, editor drafts, Studio projects/hits and recovery data are excluded. Copying never edits a profile, plays a sound or starts recording, and sends no data to an AI service.
+
+The plain text has concise playing instructions followed by one JSON block identified by `schema: "fidgetbeatz.profile-for-ai"`, `version: 1`, `source: "saved-profile"`. User-controlled profile/pad names stay escaped inside JSON and are described as data, not instructions. `applicationUrl` and absolute sample URLs use the current app's origin/path, excluding query/fragment data. URLs are references rather than fetched audio; an external agent still needs its own browser-control or audio tools. This is a descriptive handoff, not an executable Studio import format.
+
+Pad `volume` and sound `catalogGain` are independent linear multipliers (1 = 100%, pad range 0–2); `listening.volume` is the browser's Soundboard monitoring gain (0–1). `soundboardPlayMode` documents Soundboard retrigger behavior; Studio's independent voices allow overlap. `soundStatus: "known"` means the ID exists in the catalog, not that fetching or decoding has succeeded. Pitch is included only when established by the generator; unpitched material has null pitch.
+
+Clipboard writing begins directly from the user's menu selection. Successful copying shows a brief confirmation without shifting the workspace. If writing is blocked or unavailable, a read-only, selected text dialog offers manual copying and **Copy text** retry. The exact serialized snapshot is retained for retry; later profile changes and stale clipboard results cannot silently replace it. Closing returns focus to the profile menu trigger. Native copy shortcuts work inside the dialog while global pad shortcuts stand down.
+
+Sound character metadata lives in `data/sounds/descriptions.ts`, shared by the catalog, copy artifact, visible sound picker descriptions and accessible pad descriptions in both workspaces. The performance faces and accessible pad names remain unchanged. Curated descriptions/tags follow the procedural generator recipes; duration is the actual bundled WAV frame count divided by sample rate. Catalog tests verify coverage and exact durations so replacing an asset requires refreshing its metadata. No inventory/license database or audio parser ships into the client for this feature.
+
+## 10. Profile handoff verification — December 3, 2026
+
+- `npm run check`: lint/TSDoc, typecheck and all **330 unit/component tests** pass. Formatting, diff checks and the default production build pass. Metadata coverage and actual WAV duration are checked for all 103 bundled sounds.
+- Full Playwright against build `ZtB8CuRt6oM5RNJfMe9lL`: **187 passed, 17 intentional skips, zero failures**, across desktop Chromium, mobile Chromium and mobile WebKit. All nine profile-copy browser cases pass; an existing keyboard check also passed 15 repeated runs after separating native activation from deferred modal teardown.
+- Browser checks verify saved settings/hotkeys, active-profile switching/reload, empty/unavailable slots, exact clipboard text, blocked/unavailable clipboard fallback, manual selection/retry, focus return, unchanged stored profiles/Studio recordings, silent copy actions and strict accessibility checks. Clipboard destinations are isolated stubs; these checks do not claim OS clipboard integration on every physical device.
+- Small-phone (393×659) menu, fallback dialog and sound-picker screenshots were inspected. Description captions remain outside action buttons, preserving both clear button names and separately exposed accessible descriptions. Controls remain reachable without horizontal overflow. Developer, QA and Critic reviews completed; no remaining blockers in this scope.

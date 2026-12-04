@@ -20,15 +20,16 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { Plus } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
-import { useCallback, useEffect, useRef, type CSSProperties } from "react";
+import { useCallback, useRef, type CSSProperties } from "react";
 import { useBoardDispatch, useBoardState } from "@/features/soundboard/board-provider";
 import { selectActiveProfile, selectVisiblePads } from "@/features/soundboard/board-reducer";
-import { isDialogOpen } from "@/lib/utils/dom";
+import { usePadHotkeys } from "@/hooks/use-pad-hotkeys";
+import { DEFAULT_PAD_KEYS, resolvePadHotkeys } from "@/lib/utils/pad-hotkeys";
 import { LIMITS, type GridColumns, type Pad } from "@/types";
 import { EditPad, PlayPad } from "./pad";
 
-/** Desktop keyboard layout: number row, then the letter rows (docs/design-system.md §3). */
-export const PAD_KEYS = "1234567890qwertyuiopasdf".split("");
+/** Legacy export of the default slot mapping; actual playback resolves saved pad assignments. */
+export const PAD_KEYS = DEFAULT_PAD_KEYS;
 
 function gridStyle(columns: GridColumns, padCount: number): CSSProperties {
   // Big boards get an extra column on phones so pads stay ≥ 64 px tall.
@@ -42,11 +43,6 @@ function gridStyle(columns: GridColumns, padCount: number): CSSProperties {
 
 const gridClass =
   "grid h-full grid-cols-(--cols) gap-(--workspace-pad-gap) [grid-auto-rows:minmax(64px,1fr)] md:grid-cols-(--cols-md)";
-
-function isTypingTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
-}
 
 /** The pad grid for the current mode. Renders a neutral skeleton until storage is read. */
 export function PadGrid() {
@@ -81,20 +77,12 @@ function PlayGrid({ pads, columns }: { pads: Pad[]; columns: GridColumns }) {
     else triggers.current.delete(index);
   }, []);
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || isTypingTarget(e.target)) return;
-      if (isDialogOpen()) return;
-      const index = PAD_KEYS.indexOf(e.key.toLowerCase());
-      const trigger = index === -1 ? undefined : triggers.current.get(index);
-      if (trigger) {
-        e.preventDefault();
-        trigger();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+  const hotkeys = resolvePadHotkeys(pads);
+  // Reuse the pointer trigger so keyboard audio and ref-driven flash stay on the same fast path.
+  const triggerHotkey = useCallback((_pad: Pad, index: number) => {
+    triggers.current.get(index)?.();
   }, []);
+  usePadHotkeys(pads, triggerHotkey);
 
   return (
     <div className={gridClass} style={gridStyle(columns, pads.length)} data-testid="pad-grid">
@@ -113,7 +101,7 @@ function PlayGrid({ pads, columns }: { pads: Pad[]; columns: GridColumns }) {
           <PlayPad
             pad={pad}
             index={index}
-            hint={PAD_KEYS[index]?.toUpperCase()}
+            hint={hotkeys[index]?.toUpperCase()}
             onRegister={register}
           />
         </motion.div>

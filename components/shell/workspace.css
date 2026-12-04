@@ -111,36 +111,38 @@
   outline: 2px solid var(--focus);
   outline-offset: 3px;
 }
-.soundboard-tools {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: 44px;
-}
-.soundboard-tools > div:first-child {
-  min-width: 0;
-}
-.soundboard-tools strong {
-  display: block;
-  font-size: 12px;
-  font-weight: 650;
-}
-.soundboard-tools small {
-  display: block;
-  margin-top: 3px;
-  font-size: 9px;
-  color: var(--text-muted);
-}
 .soundboard-setup-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--workspace-row-gap);
   min-height: 44px;
 }
-.soundboard-setup-row > div:first-child {
+.soundboard-profile {
+  flex: 1;
   min-width: 0;
+}
+.soundboard-actions,
+.soundboard-volume {
+  flex-shrink: 0;
+}
+/* Keep all four controls in one row without reducing their 44px touch targets. */
+@media (max-width: 480px), (orientation: landscape) and (max-height: 540px) {
+  .soundboard-profile button > svg:first-child {
+    display: none;
+  }
+}
+@media (max-width: 380px), (orientation: landscape) and (max-height: 540px) {
+  .soundboard-edit-label {
+    display: none;
+  }
+  .soundboard-actions [data-edit-toggle] {
+    width: 44px;
+    padding-inline: 0;
+  }
+  .soundboard-volume-slider {
+    width: 64px;
+  }
 }
 .soundboard-shell select,
 .soundboard-shell input {
@@ -226,12 +228,6 @@
     min-height: 44px;
     font-size: 11px;
   }
-  .soundboard-tools small {
-    display: none;
-  }
-  .soundboard-tools {
-    min-height: 44px;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .connected-tabs button {
@@ -255,9 +251,6 @@
   }
   .workspace-identity {
     min-height: 44px;
-  }
-  .soundboard-shell .soundboard-tools small {
-    display: none;
   }
   .soundboard-shell .soundboard-meter {
     padding-block: 6px;

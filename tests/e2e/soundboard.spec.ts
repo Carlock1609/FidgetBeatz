@@ -505,6 +505,20 @@ test.describe("phone layout", () => {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
       await open(page);
       await settle(page);
+      // Setup controls share one visual row, including the narrow landscape side rail.
+      const controls = [
+        page.getByRole("button", { name: /^Profile:/ }),
+        page.getByRole("button", { name: "Focus mode", exact: true }),
+        page.getByRole("button", { name: "Edit pads", exact: true }),
+        page.getByRole("slider", { name: "Volume", exact: true }),
+      ];
+      const centers = [];
+      for (const control of controls) {
+        await expect(control).toBeInViewport({ ratio: 1 });
+        const bounds = await control.boundingBox();
+        centers.push(bounds!.y + bounds!.height / 2);
+      }
+      for (const center of centers) expect(center).toBeCloseTo(centers[0]!, 1);
       for (const preset of ["Classic Drums", "Electronic"]) {
         if (preset === "Electronic") {
           await page.getByRole("button", { name: "Electronic", exact: true }).click();
@@ -560,4 +574,197 @@ test("pad volume saves, persists and leaves other pads unchanged", async ({ page
   await page.getByRole("button", { name: "Done" }).click();
   await page.getByTestId("edit-pad").nth(1).click();
   await expect(volume).toHaveAttribute("aria-valuenow", "100");
+});
+
+/** Observe real sample starts and DOM hit flashes without adding a production test API. */
+async function installKeyboardProbe(page: Page) {
+  await page.addInitScript(() => {
+    const probe = { starts: 0, flashes: [] as Array<{ index: number; shortcut: string | null }> };
+    Object.defineProperty(window, "qaKeyboardProbe", { value: probe });
+    const original = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (when = 0, offset = 0, duration?: number) {
+      if (this.context instanceof AudioContext) probe.starts++;
+      if (duration === undefined) original.call(this, when, offset);
+      else original.call(this, when, offset, duration);
+    };
+    new MutationObserver((records) => {
+      for (const record of records) {
+        const pad = record.target as HTMLElement;
+        if (pad.getAttribute("data-testid") !== "pad" || !pad.hasAttribute("data-hit")) continue;
+        probe.flashes.push({
+          index: [...document.querySelectorAll('[data-testid="pad"]')].indexOf(pad),
+          shortcut: pad.getAttribute("aria-keyshortcuts"),
+        });
+      }
+    }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-hit"] });
+  });
+}
+
+/** Read synchronous trigger evidence after a keyboard action has reached the page. */
+async function keyboardProbe(page: Page) {
+  return page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          qaKeyboardProbe: {
+            starts: number;
+            flashes: Array<{ index: number; shortcut: string | null }>;
+          };
+        }
+      ).qaKeyboardProbe,
+  );
+}
+
+/** Assign one draft pad key while leaving Save or Cancel to the user-flow test. */
+async function draftShortcut(page: Page, index: number, key: string) {
+  await page.getByTestId("edit-pad").nth(index).click();
+  await page.getByRole("combobox", { name: "Keyboard shortcut", exact: true }).selectOption(key);
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+}
+
+/** Check that the visible key label agrees with the button's accessible shortcut. */
+async function expectPadKey(page: Page, index: number, key: string | null) {
+  const pad = pads(page).nth(index);
+  const badge = pad.locator("..").locator("kbd");
+  if (key === null) {
+    await expect(pad).not.toHaveAttribute("aria-keyshortcuts", /.+/);
+    await expect(badge).toHaveCount(0);
+  } else {
+    await expect(pad).toHaveAttribute("aria-keyshortcuts", key);
+    await expect(badge).toHaveText(key.toUpperCase());
+    await expect(badge).toBeVisible();
+  }
+}
+
+test("custom keyboard shortcuts save, reject duplicates and remain independent between profiles", async ({
+  page,
+}) => {
+  await installKeyboardProbe(page);
+  await open(page);
+  await expectPadKey(page, 0, "1");
+  await page.getByRole("button", { name: "Edit pads", exact: true }).click();
+  await page.getByTestId("edit-pad").first().click();
+  const shortcut = page.getByRole("combobox", { name: "Keyboard shortcut", exact: true });
+  await shortcut.selectOption("z");
+  await expect(shortcut.locator('option[value="2"]')).toBeDisabled();
+  // A forged change must not bypass the domain's duplicate-key rejection.
+  await shortcut.evaluate((select) => {
+    (select as HTMLSelectElement).value = "2";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await expect(shortcut).toHaveValue("z");
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await draftShortcut(page, 1, "");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expectPadKey(page, 0, "z");
+  await expectPadKey(page, 1, null);
+  await page.keyboard.press("z");
+  await expect(display(page)).toHaveAttribute("data-last-sound", "kick-punchy-01");
+  await expect.poll(async () => (await keyboardProbe(page)).starts).toBe(1);
+  expect((await keyboardProbe(page)).flashes.at(-1)).toEqual({ index: 0, shortcut: "z" });
+  await page.keyboard.press("2");
+  expect((await keyboardProbe(page)).starts).toBe(1);
+  await page.reload();
+  await expectPadKey(page, 0, "z");
+  await expectPadKey(page, 1, null);
+  await page.getByRole("button", { name: /^Profile:/ }).click();
+  await page.getByRole("menuitemradio", { name: "My Synthwave", exact: true }).click();
+  await expectPadKey(page, 0, "1");
+  await page.getByRole("button", { name: /^Profile:/ }).click();
+  await page.getByRole("menuitemradio", { name: "My Drums", exact: true }).click();
+  await expectPadKey(page, 0, "z");
+  await expectPadKey(page, 1, null);
+});
+
+test("keyboard shortcut edits cancel safely, follow pad reordering and reset with the preset", async ({
+  page,
+}) => {
+  await installKeyboardProbe(page);
+  await open(page);
+  await page.getByRole("button", { name: "Edit pads", exact: true }).click();
+  await draftShortcut(page, 0, "z");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Edit pads", exact: true }).click();
+  await draftShortcut(page, 0, "x");
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Discard", exact: true }).click();
+  await expectPadKey(page, 0, "z");
+  await page.getByRole("button", { name: "Edit pads", exact: true }).click();
+  await page.getByTestId("edit-pad").first().click();
+  await page.getByRole("button", { name: "Move pad later", exact: true }).click();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(pads(page).nth(0)).toHaveAccessibleName("Snare");
+  await expectPadKey(page, 0, "2");
+  await expectPadKey(page, 1, "z");
+  await page.keyboard.press("2");
+  await expect(display(page)).toHaveAttribute("data-last-sound", "snare-crisp-01");
+  await page.keyboard.press("z");
+  await expect(display(page)).toHaveAttribute("data-last-sound", "kick-punchy-01");
+  expect((await keyboardProbe(page)).flashes.at(-1)).toEqual({ index: 1, shortcut: "z" });
+  await page.getByRole("button", { name: "Reset", exact: true }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Reset", exact: true }).click();
+  await expectPadKey(page, 0, "1");
+  await expectPadKey(page, 1, "2");
+  const before = (await keyboardProbe(page)).starts;
+  await page.keyboard.press("z");
+  expect((await keyboardProbe(page)).starts).toBe(before);
+  await page.keyboard.press("1");
+  await expect(display(page)).toHaveAttribute("data-last-sound", "kick-punchy-01");
+  expect((await keyboardProbe(page)).starts).toBe(before + 1);
+});
+
+test("keyboard guards suppress menus, dialogs, typing, composition, modifiers and repeats", async ({
+  page,
+}) => {
+  await installKeyboardProbe(page);
+  await open(page);
+  await page.getByRole("button", { name: "Edit pads", exact: true }).click();
+  await draftShortcut(page, 0, "z");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await pads(page).first().focus();
+  await page.keyboard.down("z");
+  await expect.poll(async () => (await keyboardProbe(page)).starts).toBe(1);
+  await page.keyboard.down("z");
+  await page.keyboard.up("z");
+  for (const modifier of ["Control", "Alt", "Meta", "Shift"])
+    await page.keyboard.press(`${modifier}+z`);
+  await page.locator("body").dispatchEvent("keydown", { key: "z", isComposing: true });
+  expect((await keyboardProbe(page)).starts).toBe(1);
+  await page.getByRole("button", { name: /^Profile:/ }).click();
+  await page.keyboard.press("z");
+  expect((await keyboardProbe(page)).starts).toBe(1);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /^Version/ }).click();
+  await page.keyboard.press("z");
+  expect((await keyboardProbe(page)).starts).toBe(1);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Edit pads", exact: true }).click();
+  await page.getByTestId("edit-pad").first().click();
+  await page.getByRole("textbox", { name: /^Label/ }).fill("z123");
+  await page.getByRole("combobox", { name: "Keyboard shortcut", exact: true }).focus();
+  await page.keyboard.press("z");
+  expect((await keyboardProbe(page)).starts).toBe(1);
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Discard", exact: true }).click();
+  await expect(page.getByRole("alertdialog")).not.toBeVisible();
+  // Closing returns to the visible Edit trigger. Native pad activation is isolated below
+  // because nested focus scopes may still be finishing their deferred teardown.
+  await expect(page.getByRole("button", { name: "Edit pads", exact: true })).toBeFocused();
+  // Caps Lock produces an uppercase key without the Shift modifier.
+  await page.locator("body").dispatchEvent("keydown", { key: "Z" });
+  expect((await keyboardProbe(page)).starts).toBe(2);
+  // Native pad activation is independent of the overlay guards above. Reload the saved
+  // board so delayed teardown from earlier Radix focus scopes cannot steal this test focus.
+  // The browser's new-page audio probe starts at zero; the custom key must still be saved.
+  await page.reload();
+  await expectPadKey(page, 0, "z");
+  await pads(page).first().focus();
+  await expect(pads(page).first()).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect.poll(async () => (await keyboardProbe(page)).starts).toBe(1);
+  await expect(pads(page).first()).toBeFocused();
+  await page.keyboard.press("Enter");
+  expect((await keyboardProbe(page)).starts).toBe(2);
 });

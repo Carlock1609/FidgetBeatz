@@ -2,6 +2,7 @@ import type { AudioEngine } from "@/lib/audio/audio-engine";
 import { getSound } from "@/data/sounds/catalog";
 import type { Profile } from "@/types";
 import { renderStudioWav } from "@/lib/audio/studio-export";
+import { normalizeHotkey, withPadHotkeys } from "@/lib/utils/pad-hotkeys";
 import {
   STUDIO_LIMITS,
   barSeconds,
@@ -397,20 +398,33 @@ export class StudioController {
    * Change a future pad default without altering previously recorded events.
    * @param layerId - Layer containing the pad.
    * @param padId - Stable pad identity.
-   * @param patch - Supported gain or color changes; pad gain is clamped to zero through two.
+   * @param patch - Gain, color or a unique single-key binding. Gain is clamped to zero through two.
    */
   updatePad = (
     layerId: string,
     padId: string,
-    patch: Partial<Pick<StudioPad, "volume" | "color">>,
+    patch: Partial<Pick<StudioPad, "volume" | "color" | "hotkey">>,
   ) => {
     if (!this.editable()) return;
     const layer = this.state.project.layers.find((l) => l.id === layerId);
     if (!layer) return;
+    const pads = withPadHotkeys(layer.pads);
+    if (!pads.some((pad) => pad.id === padId)) return;
+    if (Object.prototype.hasOwnProperty.call(patch, "hotkey")) {
+      const key = normalizeHotkey(patch.hotkey);
+      if (patch.hotkey !== null && key === null) return;
+      if (key && pads.some((pad) => pad.id !== padId && pad.hotkey === key)) {
+        this.publish({
+          error: "That keyboard shortcut is already assigned to another pad in this layer.",
+        });
+        return;
+      }
+      patch = { ...patch, hotkey: key };
+    }
     this.replaceLayer(
       {
         ...layer,
-        pads: layer.pads.map((p) =>
+        pads: pads.map((p) =>
           p.id === padId ? { ...p, ...patch, volume: clampVolume(patch.volume ?? p.volume, 2) } : p,
         ),
       },

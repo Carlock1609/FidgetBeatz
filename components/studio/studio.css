@@ -301,8 +301,21 @@
   font-size: 10px;
 }
 .studio-preset-row > button {
+  /* Center the label and icon independently of a text chevron's low font baseline. */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-shrink: 0;
   min-height: 44px;
+  padding-inline: 8px;
   font-size: 11px;
+  line-height: 1;
+}
+.studio-preset-row > button > svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
 }
 .studio-pads {
   display: grid;
@@ -818,4 +831,32 @@
     grid-row: 1 / 3;
     align-self: start;
   }
+}
+
+/* Key badges are siblings of pad buttons: their visible text does not rename the sound target. */
+.studio-pad-cell {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+.studio-pad-cell > .studio-pad {
+  width: 100%;
+  height: 100%;
+}
+/* Reserve the same top-right key corner as the soundboard, leaving the label full width. */
+.studio-pad-cell .studio-pad-category {
+  padding-inline-end: 20px;
+}
+.studio-pad-hotkey {
+  position: absolute;
+  right: 10px;
+  top: 8px;
+  pointer-events: none;
+  color: color-mix(in oklab, var(--pad) 85%, white);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1;
+}
+.studio-pad[data-hit] + .studio-pad-hotkey {
+  color: var(--pad-base);
 }
