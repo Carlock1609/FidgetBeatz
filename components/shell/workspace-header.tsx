@@ -1,7 +1,7 @@
 "use client";
 
 import { SlidersHorizontal } from "lucide-react";
-import type { KeyboardEvent } from "react";
+import { moveTabFocus } from "./tab-navigation";
 import "./workspace.css";
 
 /** Equal workspace destinations for preparing/auditioning pads and recording layered beats. */
@@ -31,23 +31,6 @@ export function WorkspaceHeader({
   onProject?: () => void;
   navigationDisabled?: boolean;
 }) {
-  function moveTabFocus(event: KeyboardEvent<HTMLDivElement>) {
-    const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("[role=tab]"));
-    const index = tabs.indexOf(event.target as HTMLButtonElement);
-    if (index < 0 || navigationDisabled) return;
-    const next =
-      event.key === "Home"
-        ? 0
-        : event.key === "End"
-          ? 1
-          : event.key === "ArrowRight" || event.key === "ArrowLeft"
-            ? 1 - index
-            : null;
-    if (next === null) return;
-    event.preventDefault();
-    tabs[next]?.focus();
-  }
-
   return (
     <div className="workspace-header">
       <div className="workspace-identity">
@@ -73,7 +56,7 @@ export function WorkspaceHeader({
       </div>
       <nav aria-label="Workspaces">
         <div
-          className="workspace-navigation"
+          className="workspace-navigation connected-tabs"
           role="tablist"
           aria-label="Workspace"
           onKeyDown={moveTabFocus}

@@ -18,6 +18,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { flashPad } from "@/components/soundboard/pad";
 import { WorkspaceHeader } from "@/components/shell/workspace-header";
+import { moveTabFocus } from "@/components/shell/tab-navigation";
 import { useBoardState } from "@/features/soundboard/board-provider";
 import { PRESETS } from "@/data/presets";
 import { getSound } from "@/data/sounds/catalog";
@@ -464,20 +465,44 @@ export function Studio({ onExit }: { onExit: () => void }) {
           >
             {/* One persistent view switch replaces duplicate return links in the timeline/footer. */}
             <nav className="studio-view-switch" aria-label="Studio view">
-              <button type="button" aria-pressed={view === "pads"} onClick={() => setView("pads")}>
-                Pads
-              </button>
-              <button
-                type="button"
-                aria-pressed={view === "layers"}
-                onClick={() => setView("layers")}
+              <div
+                className="connected-tabs studio-view-tabs"
+                role="tablist"
+                aria-label="Studio view"
+                onKeyDown={moveTabFocus}
               >
-                Layers
-              </button>
+                <button
+                  type="button"
+                  role="tab"
+                  id="studio-view-tab-pads"
+                  aria-controls="studio-view-panel-pads"
+                  aria-selected={view === "pads"}
+                  tabIndex={view === "pads" ? 0 : -1}
+                  onClick={() => setView("pads")}
+                >
+                  Pads
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  id="studio-view-tab-layers"
+                  aria-controls="studio-view-panel-layers"
+                  aria-selected={view === "layers"}
+                  tabIndex={view === "layers" ? 0 : -1}
+                  onClick={() => setView("layers")}
+                >
+                  Layers
+                </button>
+              </div>
               <span>{view === "pads" ? "Play & record" : "Mix & inspect"}</span>
             </nav>
             {view === "pads" ? (
-              <>
+              <div
+                className="workspace-panel"
+                role="tabpanel"
+                id="studio-view-panel-pads"
+                aria-labelledby="studio-view-tab-pads"
+              >
                 <div className="studio-selected">
                   <label className="sr-only" htmlFor="studio-layer-select">
                     Selected layer
@@ -577,9 +602,14 @@ export function Studio({ onExit }: { onExit: () => void }) {
                     <Button onClick={() => setSheet("add")}>Add first layer</Button>
                   </div>
                 )}
-              </>
+              </div>
             ) : (
-              <>
+              <div
+                className="workspace-panel"
+                role="tabpanel"
+                id="studio-view-panel-layers"
+                aria-labelledby="studio-view-tab-layers"
+              >
                 <div className="studio-layers-heading">
                   <div>
                     <span className="studio-eyebrow">Every pattern, together</span>
@@ -674,7 +704,7 @@ export function Studio({ onExit }: { onExit: () => void }) {
                   </Button>
                 </div>
                 {layerControls}
-              </>
+              </div>
             )}
           </div>
         </main>

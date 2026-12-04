@@ -4,6 +4,8 @@ Implemented on `codex/studio-layering-design` following the December 2, 2026 Stu
 
 ## Shared Soundboard / Studio flow — December 3 UI revision
 
+The workspace and Pads / Layers tab strips share their selected highlight, flush square center seam, rounded outer corners, and explicit keyboard activation. Each strip always has exactly one selected view; moving keyboard focus alone does not switch it.
+
 Soundboard and Studio are equal tabs in a connected two-option tab strip. Exactly one tab is selected, with a bright fill. Both views use identical header geometry. Left/Right and Home/End move focus; Enter/Space activate the focused tab. Activation retains the existing unfinished-take safeguards, and returning selects and focuses Soundboard. Focus/edit modes hide the workspace tabs and omit the corresponding tab-panel semantics.
 
 Both workspaces share one neutral identity, visual palette and prominent Soundboard / Studio navigation. Soundboard is for saved pad-profile setup, editing and audition; it does not capture hits. Studio is for recording, layering and export. Navigation alone never starts a take or changes recorded material. The Studio transport emphasizes Play/Stop and Record/Add hits with larger labeled controls, and one persistent Pads / Layers switch replaces the former duplicate return links.

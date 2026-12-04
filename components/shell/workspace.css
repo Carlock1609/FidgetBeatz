@@ -45,15 +45,17 @@
   width: 15px;
   height: 15px;
 }
-.workspace-navigation {
+.connected-tabs {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0;
   align-items: center;
-  margin-bottom: 10px;
   border-bottom: 1px solid var(--border);
 }
-.workspace-navigation button {
+.workspace-navigation {
+  margin-bottom: 10px;
+}
+.connected-tabs button {
   display: flex;
   align-items: center;
   min-height: 48px;
@@ -62,7 +64,7 @@
   gap: 10px;
   border: 1px solid var(--border);
   border-bottom: 3px solid transparent;
-  border-radius: 10px 10px 0 0;
+  border-radius: 0;
   padding: 8px 11px;
   text-align: left;
   font-size: 13px;
@@ -73,22 +75,30 @@
     background-color 150ms ease,
     border-color 150ms ease;
 }
-.workspace-navigation button[aria-selected="true"] {
+/* Only the strip's outside corners round; the shared seam stays square and attached. */
+.connected-tabs button:first-child {
+  border-top-left-radius: 10px;
+}
+.connected-tabs button:last-child {
+  border-top-right-radius: 10px;
+}
+.connected-tabs button[aria-selected="true"] {
   color: var(--bg);
   background: var(--text);
   border-color: var(--text);
 }
-.workspace-navigation button:hover:not(:disabled) {
+.connected-tabs button:hover:not(:disabled) {
   border-bottom-color: var(--text-muted);
 }
 .workspace-panel {
   display: contents;
 }
-.workspace-navigation button:disabled {
+.connected-tabs button:disabled {
   opacity: 0.5;
   cursor: default;
 }
-.workspace-header button:focus-visible {
+.workspace-header button:focus-visible,
+.connected-tabs button:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 3px;
 }
@@ -195,7 +205,6 @@
     height: 18px;
   }
   .workspace-navigation {
-    gap: 3px;
     margin-bottom: 6px;
   }
   .workspace-navigation button {
@@ -212,7 +221,7 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .workspace-navigation button {
+  .connected-tabs button {
     transition: none;
   }
 }

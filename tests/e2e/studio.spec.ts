@@ -221,12 +221,12 @@ async function recordOneHit(page: Page) {
 test("idle audition and view changes preserve the empty project", async ({ page }) => {
   await openStudio(page);
   await page.getByTestId("studio-pad").first().click();
-  await page.getByRole("button", { name: "Layers", exact: true }).click();
+  await page.getByRole("tab", { name: "Layers", exact: true }).click();
   await expect(page.getByTestId("layer-row")).toHaveCount(1);
   await page.getByRole("button", { name: "Edit hits", exact: true }).click();
   await expect(page.getByTestId("hit-row")).toHaveCount(0);
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Pads", exact: true }).click();
+  await page.getByRole("tab", { name: "Pads", exact: true }).click();
   await expect(page.getByRole("button", { name: "Record", exact: true })).toBeVisible();
   await page.getByRole("tab", { name: "Soundboard", exact: true }).click();
   await expect(page.getByTestId("pad")).toHaveCount(12);
@@ -245,7 +245,7 @@ test("count-in can be canceled without recording audition hits", async ({ page }
   await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeEnabled();
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await expect(page.getByRole("button", { name: "Record", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Layers", exact: true }).click();
+  await page.getByRole("tab", { name: "Layers", exact: true }).click();
   await page.getByRole("button", { name: "Edit hits", exact: true }).click();
   await expect(page.getByTestId("hit-row")).toHaveCount(0);
 });
@@ -256,12 +256,12 @@ test("record, finish, recover locally and export a real WAV while listening is m
   await openStudio(page);
   await recordOneHit(page);
   await page.getByRole("button", { name: "Stop", exact: true }).click();
-  await page.getByRole("button", { name: "Layers", exact: true }).click();
+  await page.getByRole("tab", { name: "Layers", exact: true }).click();
   await page.getByRole("button", { name: "Edit hits", exact: true }).click();
   await expect(page.getByTestId("hit-row")).toHaveCount(1);
   await page.reload();
   await page.getByRole("tab", { name: "Studio", exact: true }).click();
-  await page.getByRole("button", { name: "Layers", exact: true }).click();
+  await page.getByRole("tab", { name: "Layers", exact: true }).click();
   await page.getByRole("button", { name: "Edit hits", exact: true }).click();
   await expect(page.getByTestId("hit-row")).toHaveCount(1);
   await page.keyboard.press("Escape");
@@ -290,7 +290,7 @@ test("Undo last take recovers the layer before a recording", async ({ page }) =>
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await page.getByRole("button", { name: "Undo last take", exact: true }).click();
   await expect(page.getByRole("button", { name: "Record", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Layers", exact: true }).click();
+  await page.getByRole("tab", { name: "Layers", exact: true }).click();
   await page.getByRole("button", { name: "Edit hits", exact: true }).click();
   await expect(page.getByTestId("hit-row")).toHaveCount(0);
 });
@@ -324,6 +324,45 @@ test("workspace tabs keep exactly one selection and support keyboard activation"
   await expect(soundboard).toBeFocused();
   await expect(tabs.getByRole("tab", { selected: true })).toHaveCount(1);
   await expect(page.getByRole("tabpanel", { name: "Soundboard", exact: true })).toBeAttached();
+});
+
+test("both tab strips meet flush and Studio views support keyboard switching", async ({ page }) => {
+  await openStudio(page);
+  for (const viewport of [
+    { width: 393, height: 844 },
+    { width: 852, height: 393 },
+    { width: 1280, height: 720 },
+  ]) {
+    await page.setViewportSize(viewport);
+    for (const name of ["Workspace", "Studio view"]) {
+      const tabs = page.getByRole("tablist", { name, exact: true });
+      await expect(tabs.getByRole("tab", { selected: true })).toHaveCount(1);
+      const seam = await tabs.getByRole("tab").evaluateAll((elements) => {
+        const [left, right] = elements;
+        return {
+          gap: right!.getBoundingClientRect().left - left!.getBoundingClientRect().right,
+          leftRadius: getComputedStyle(left!).borderTopRightRadius,
+          rightRadius: getComputedStyle(right!).borderTopLeftRadius,
+        };
+      });
+      expect(seam).toEqual({ gap: 0, leftRadius: "0px", rightRadius: "0px" });
+    }
+  }
+  const tabs = page.getByRole("tablist", { name: "Studio view", exact: true });
+  const pads = tabs.getByRole("tab", { name: "Pads", exact: true });
+  const layers = tabs.getByRole("tab", { name: "Layers", exact: true });
+  await pads.focus();
+  await pads.press("ArrowRight");
+  await expect(layers).toBeFocused();
+  await expect(pads).toHaveAttribute("aria-selected", "true");
+  await layers.press("Enter");
+  await expect(layers).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tabpanel", { name: "Layers", exact: true })).toBeAttached();
+  await layers.press("Home");
+  await pads.press("Space");
+  await expect(pads).toHaveAttribute("aria-selected", "true");
+  await expect(tabs.getByRole("tab", { selected: true })).toHaveCount(1);
+  await expect(page.getByRole("tabpanel", { name: "Pads", exact: true })).toBeAttached();
 });
 
 test("workspace header stays anchored when switching Soundboard and Studio", async ({ page }) => {
@@ -409,7 +448,7 @@ test("Studio and settings pass accessibility checks", async ({ page }) => {
   await page.getByRole("button", { name: /Timing settings$/ }).click();
   await audit();
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Layers", exact: true }).click();
+  await page.getByRole("tab", { name: "Layers", exact: true }).click();
   await audit();
   await page.getByRole("button", { name: "Edit hits", exact: true }).click();
   await page.getByText("Timing correction", { exact: true }).click();
@@ -419,12 +458,12 @@ test("Studio and settings pass accessibility checks", async ({ page }) => {
 test("30 layers scroll without hiding transport or collapsing pad targets", async ({ page }) => {
   await seedProject(page, 30);
   await openStudio(page);
-  await page.getByRole("button", { name: "Layers", exact: true }).click();
+  await page.getByRole("tab", { name: "Layers", exact: true }).click();
   await expect(page.getByTestId("layer-row")).toHaveCount(30);
   await page.getByTestId("layer-row").last().scrollIntoViewIfNeeded();
   await expect(page.getByTestId("layer-row").last()).toBeInViewport();
-  await expect(page.getByRole("button", { name: "Pads", exact: true })).toHaveCount(1);
-  await expect(page.getByRole("button", { name: "Pads", exact: true })).toBeInViewport({
+  await expect(page.getByRole("tab", { name: "Pads", exact: true })).toHaveCount(1);
+  await expect(page.getByRole("tab", { name: "Pads", exact: true })).toBeInViewport({
     ratio: 1,
   });
   await expect(page.getByRole("button", { name: "Play", exact: true })).toBeInViewport();
@@ -441,7 +480,7 @@ test("a damaged local Studio draft is reported and preserved", async ({ page }) 
     page.getByText(/local draft.*unavailable|draft.*damaged|recovery.*unavailable/i),
   ).toBeVisible();
   await page.getByTestId("studio-pad").first().click();
-  await page.getByRole("button", { name: "Layers", exact: true }).click();
+  await page.getByRole("tab", { name: "Layers", exact: true }).click();
   expect(await page.evaluate((key) => localStorage.getItem(key), STUDIO_KEY)).toBe(
     "{damaged Studio draft",
   );
@@ -513,7 +552,7 @@ test("overlapping hits retain identity; volume editing, deletion and Undo affect
 }) => {
   await seedProject(page);
   await openStudio(page);
-  await page.getByRole("button", { name: "Layers", exact: true }).click();
+  await page.getByRole("tab", { name: "Layers", exact: true }).click();
   await page.getByRole("button", { name: "Edit hits", exact: true }).click();
   await expect(page.getByTestId("hit-row")).toHaveCount(2);
   await page.getByTestId("hit-row").first().click();
@@ -601,7 +640,7 @@ test("pad default volume affects future hits while recorded hit volumes stay unc
   expect((await savedProject(page)).layers[0]!.hits.map((hit) => hit.volume)).toEqual([
     0.8, 0.6, 0.3,
   ]);
-  await page.getByRole("button", { name: "Layers", exact: true }).click();
+  await page.getByRole("tab", { name: "Layers", exact: true }).click();
   await page.getByRole("spinbutton", { name: "Exact layer volume percentage" }).fill("40");
   await page.getByRole("checkbox", { name: "Mute layer", exact: true }).check();
   const mixed = (await savedProject(page)).layers[0]!;
@@ -710,10 +749,10 @@ test("capture Soundboard and Studio views at portrait, landscape and desktop siz
     await page.setViewportSize(viewport);
     await page.getByTestId("studio-pad").first().scrollIntoViewIfNeeded();
     await page.screenshot({ path: `/tmp/fidgetbeatz-studio-${name}-pads.png`, fullPage: true });
-    await page.getByRole("button", { name: "Layers", exact: true }).click();
+    await page.getByRole("tab", { name: "Layers", exact: true }).click();
     await page.getByTestId("layer-row").first().scrollIntoViewIfNeeded();
     await page.screenshot({ path: `/tmp/fidgetbeatz-studio-${name}-layers.png`, fullPage: true });
-    await page.getByRole("button", { name: "Pads", exact: true }).click();
+    await page.getByRole("tab", { name: "Pads", exact: true }).click();
   }
   await page.getByRole("tab", { name: "Soundboard", exact: true }).click();
   await expect(page.getByTestId("pad")).toHaveCount(12);
@@ -829,23 +868,23 @@ test("Layers exposes exactly one Pads return control while view changes preserve
   ]) {
     await page.setViewportSize(viewport);
     const view = page.getByRole("navigation", { name: "Studio view", exact: true });
-    await expect(view.getByRole("button", { name: "Pads", exact: true })).toHaveAttribute(
-      "aria-pressed",
+    await expect(view.getByRole("tab", { name: "Pads", exact: true })).toHaveAttribute(
+      "aria-selected",
       "true",
     );
-    await view.getByRole("button", { name: "Layers", exact: true }).click();
-    await expect(view.getByRole("button", { name: "Layers", exact: true })).toHaveAttribute(
-      "aria-pressed",
+    await view.getByRole("tab", { name: "Layers", exact: true }).click();
+    await expect(view.getByRole("tab", { name: "Layers", exact: true })).toHaveAttribute(
+      "aria-selected",
       "true",
     );
-    const back = page.getByRole("button", { name: "Pads", exact: true });
+    const back = page.getByRole("tab", { name: "Pads", exact: true });
     await expect(back).toHaveCount(1);
     await expect(page.getByRole("button", { name: /Return to pads/i })).toHaveCount(0);
     await back.scrollIntoViewIfNeeded();
     await expect(back).toBeInViewport();
     await back.click();
-    await expect(view.getByRole("button", { name: "Pads", exact: true })).toHaveAttribute(
-      "aria-pressed",
+    await expect(view.getByRole("tab", { name: "Pads", exact: true })).toHaveAttribute(
+      "aria-selected",
       "true",
     );
     expect(await savedProject(page)).toEqual(original);
@@ -947,7 +986,7 @@ test("a saved 24-pad soundboard imports explicitly with gain snapshots independe
   const imported = (await savedProject(page)).layers[1]!;
   expect(imported.hits[0]!.volume).toBe(2);
   expect(imported.hits[0]!.soundId).toBe("kick-punchy-01");
-  await page.getByRole("button", { name: "Layers", exact: true }).click();
+  await page.getByRole("tab", { name: "Layers", exact: true }).click();
   await page.getByRole("button", { name: "Edit hits", exact: true }).click();
   const hitGain = page.getByRole("spinbutton", {
     name: "Exact individual hit volume percentage",
