@@ -41,7 +41,7 @@ function gridStyle(columns: GridColumns, padCount: number): CSSProperties {
 }
 
 const gridClass =
-  "grid h-full grid-cols-(--cols) gap-[7px] [grid-auto-rows:minmax(64px,1fr)] md:grid-cols-(--cols-md) md:gap-3";
+  "grid h-full grid-cols-(--cols) gap-(--workspace-pad-gap) [grid-auto-rows:minmax(64px,1fr)] md:grid-cols-(--cols-md)";
 
 function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;

@@ -218,6 +218,54 @@ async function recordOneHit(page: Page) {
   });
 }
 
+test("Soundboard and Studio use equal gaps between their related rows", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.route(/^(?!http:\/\/localhost:4173).*/, (route) => route.abort());
+  await page.goto("/");
+  for (const viewport of [
+    { width: 393, height: 844 },
+    { width: 393, height: 700 },
+    { width: 777, height: 854 },
+    { width: 1280, height: 720 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await expect(page.getByTestId("pad").first()).toBeVisible();
+    const boardGaps = await page.evaluate(() => {
+      const bounds = (selector: string) =>
+        document.querySelector(selector)!.getBoundingClientRect();
+      const setup = bounds(".soundboard-setup-row");
+      const display = bounds(".soundboard-meter");
+      const divider = bounds(".soundboard-presets");
+      const chip = bounds(".soundboard-preset");
+      const pad = bounds('[data-testid="pad"]');
+      return [
+        display.top - setup.bottom,
+        divider.top - display.bottom,
+        chip.top - divider.top - 1,
+        pad.top - chip.bottom,
+      ];
+    });
+    await page.getByRole("tab", { name: "Studio", exact: true }).click();
+    await expect(page.getByTestId("studio-pad").first()).toBeVisible();
+    const studioGaps = await page.evaluate(() => {
+      const selectors = [
+        ".studio-view-switch",
+        ".studio-selected",
+        ".studio-pattern",
+        ".studio-preset-row",
+        ".studio-pads",
+      ];
+      const rows = selectors.map((selector) =>
+        document.querySelector(selector)!.getBoundingClientRect(),
+      );
+      return rows.slice(1).map((row, index) => row.top - rows[index]!.bottom);
+    });
+    // Compare rendered distances across both surfaces, rather than merely checking CSS tokens.
+    for (const gap of [...boardGaps, ...studioGaps]) expect(gap).toBeCloseTo(boardGaps[0]!, 1);
+    await page.getByRole("tab", { name: "Soundboard", exact: true }).click();
+  }
+});
+
 test("idle audition and view changes preserve the empty project", async ({ page }) => {
   await openStudio(page);
   await page.getByTestId("studio-pad").first().click();

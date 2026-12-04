@@ -36,7 +36,7 @@
 .studio-transport {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 6px 10px;
+  gap: var(--workspace-row-gap) var(--workspace-section-gap);
   align-items: center;
   padding: 10px;
   border: 1px solid var(--border);
@@ -47,7 +47,7 @@
 .studio-transport-buttons {
   grid-column: 1 / -1;
   display: flex;
-  gap: 10px;
+  gap: var(--workspace-row-gap);
   align-items: center;
 }
 .studio-play {
@@ -97,7 +97,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 0 0;
+  padding: 0;
   flex-shrink: 0;
   background: var(--bg);
   border-bottom: 1px solid var(--border);
@@ -190,6 +190,8 @@
   min-height: 0;
   min-width: 0;
   overflow: auto;
+  gap: var(--workspace-row-gap);
+  padding-top: var(--workspace-section-gap);
 }
 .studio-messages {
   flex-shrink: 0;
@@ -204,7 +206,7 @@
 .studio-selected {
   display: flex;
   gap: 8px;
-  padding-top: 8px;
+  padding-top: 0;
   flex-shrink: 0;
 }
 .studio-selected select {
@@ -228,7 +230,7 @@
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 4px;
-  margin-top: 5px;
+  margin-top: 0;
   background: repeating-linear-gradient(
     90deg,
     transparent 0,
@@ -276,7 +278,7 @@
   justify-content: space-between;
   align-items: center;
   flex-shrink: 0;
-  min-height: 47px;
+  min-height: 44px;
   gap: 8px;
 }
 .studio-preset {
@@ -295,7 +297,7 @@
   display: grid;
   grid-template-columns: repeat(var(--studio-columns, 3), minmax(64px, 1fr));
   grid-auto-rows: minmax(72px, 1fr);
-  gap: 7px;
+  gap: var(--workspace-pad-gap);
   flex: 1 0 auto;
   min-height: 320px;
   overflow: auto;
@@ -354,6 +356,7 @@
   gap: 4px;
   min-height: 52px;
   flex-shrink: 0;
+  padding-block: var(--workspace-row-gap);
 }
 .studio-footer > button {
   padding-inline: 5px;
@@ -421,7 +424,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 18px 0 14px;
+  padding: 0;
+  flex-shrink: 0;
 }
 .studio-eyebrow {
   color: var(--text-muted);
@@ -458,7 +462,7 @@
 }
 .studio-main .studio-help {
   font-size: 10px;
-  padding: 9px 0;
+  padding: 0;
 }
 .studio-layer-scroll {
   flex: 1;
@@ -721,7 +725,9 @@
   }
   .studio-pads {
     grid-template-columns: repeat(var(--studio-columns-wide, 4), minmax(0, 1fr));
-    gap: 12px;
+    gap: var(--workspace-pad-gap);
+    /* Three desktop rows fit below the evenly spaced controls; larger boards still scroll. */
+    min-height: 240px;
   }
   .studio-pad.pad {
     padding: 16px;
@@ -785,10 +791,11 @@
     grid-row: 1 / -1;
     overflow-y: auto;
     min-height: 0;
+    padding-top: 0;
   }
   .studio-pads {
     grid-template-columns: repeat(var(--studio-columns-wide, 4), minmax(0, 1fr));
-    gap: 6px;
+    gap: var(--workspace-pad-gap);
     min-height: 216px;
     grid-auto-rows: minmax(64px, 1fr);
   }

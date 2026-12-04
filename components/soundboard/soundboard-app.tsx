@@ -162,7 +162,7 @@ function Shell({ whatsNew, onStudio }: { whatsNew: string[]; onStudio: () => voi
           <motion.header
             key="chrome"
             {...chrome}
-            className="mx-auto flex w-full max-w-[1040px] shrink-0 flex-col gap-1.5 short-landscape:mr-4 short-landscape:w-[260px] short-landscape:overflow-y-auto"
+            className="soundboard-header mx-auto flex w-full max-w-[1040px] shrink-0 flex-col short-landscape:mr-4 short-landscape:w-[260px] short-landscape:overflow-y-auto"
           >
             {editing ? <EditBar /> : <TopBar onFocus={enter} onStudio={onStudio} />}
             {!editing && (
@@ -184,7 +184,7 @@ function Shell({ whatsNew, onStudio }: { whatsNew: string[]; onStudio: () => voi
       <main
         className={cn(
           "mx-auto min-h-0 w-full flex-1 overflow-y-auto",
-          focus ? "max-w-none" : "max-w-[1040px] pt-2 pb-3 short-landscape:py-2",
+          focus ? "max-w-none" : "max-w-[1040px] py-(--workspace-row-gap)",
         )}
         aria-label="Soundboard"
       >
