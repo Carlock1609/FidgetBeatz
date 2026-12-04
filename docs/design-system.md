@@ -2,15 +2,15 @@
 
 > **Current source of truth:** the approved Studio reference and the owner's December 3, 2026 UI review (see [figma-handoff.md](figma-handoff.md)). Soundboard and Studio now share the Studio-style neutral visual language. The older A + C Hybrid sections below are retained as implementation history.
 >
-> **Implemented (2026-10-18)** from this baseline: tokens live in `app/globals.css` (`:root` variables → Tailwind `@theme`), and pad states are CSS driven by data attributes (`data-hit`, `data-selected`, `data-dragging`, `data-missing`, `data-color`). No Figma values have been applied yet.
+> **Historical baseline (2026-10-18):** tokens live in `app/globals.css` (`:root` variables → Tailwind `@theme`), and pad states are CSS driven by data attributes (`data-hit`, `data-selected`, `data-dragging`, `data-missing`, `data-color`). The shared workspace rules below supersede this baseline where they differ.
 
 ## Shared workspace UI — approved December 3, 2026
 
-- One FidgetBeatz identity and the same prominent Soundboard / Studio switch on both surfaces. Step captions explain the flow: set up and audition pads, then record and layer a beat. Workspace selection never arms recording or replaces a project.
+- One FidgetBeatz identity and the same prominent Soundboard / Studio switch on both surfaces. Both options are equal connected tabs with square center seams, rounded outside corners and exactly one selected highlight; there are no arrows or numbered steps. Workspace selection never arms recording or replaces a project.
 - Soundboard manages saved profiles, pad editing and audition. It has no recording or layering. Its stage, profile controls, preset choices, meter and pads use the same neutral palette, typography, border treatment and pad geometry as Studio; pad colors remain expressive.
 - Shared tokens live in `app/globals.css`: background `#0b0b0c`, surfaces `#151516` / `#222224`, border `#363638`, text `#f4f4f2`, muted text `#b1b1b4`, neutral accent `#e9e9e4`. Shared identity/navigation lives in `components/shell/workspace-header.tsx` and `workspace.css`.
-- Play/Stop and Record/Add hits are the primary Studio actions, with at least 56 px height, visible labels and explicit active state. Recording uses the restrained functional red accent. Secondary controls remain quieter.
-- Studio has one persistent Pads / Layers switch, with a clear selected state. There are no duplicated Return to pads controls in the timeline and footer.
+- Play/Stop and Record/Add hits are the primary Studio actions, with at least 56 px height, visible labels and explicit active state. Recording uses the restrained functional red accent. Undo last take is a bordered action beside capture, enabling after a completed take. Metronome On/Off sits beside tempo; a speaker/mute icon and direct listening slider sit in the footer.
+- Studio has one persistent connected Pads / Layers tab strip, sharing workspace-tab styling and keyboard activation. There are no duplicated Return to pads controls in the timeline and footer.
 - Add a layer can explicitly copy a saved soundboard. Preserve its name, all pad slots/order, sounds, colors, layout and 0–200% pad gains as independent snapshots. Never overwrite existing takes on workspace navigation. Later soundboard edits do not rewrite the copy.
 - Large imported profiles scroll without filtering pads or inventing waveform content. Existing keyboard, touch, focus, real output-metering and reduced-motion behavior remain required.
 

@@ -1,10 +1,10 @@
 # Architecture
 
-> Status: **Implemented (Phase 1, v0.1.0, 2026-10-18).** Update this document whenever the implementation diverges.
+> Status: **Soundboard and Studio implemented; Studio checkpoint reviewed December 3, 2026.** The [Studio runtime contract](studio-runtime.md) governs recording, recovery and export. Physical-device Studio validation remains pending.
 
 ## 1. Shape of the system
 
-FidgetBeatz Phase 1 is a **client-side single-page experience delivered by Next.js**. There is no backend or database. The one external runtime call is the optional **visitor stats counter** (ADR 0006), which loads after first paint and is never on the audio path.
+FidgetBeatz is a **client-side application delivered by Next.js static export**, with Soundboard and Studio workspaces. There is no backend or database. The one external runtime call is the optional **visitor stats counter** (ADR 0006), which loads after first paint and is never on the audio path.
 
 ```
 ┌──────────────────────── Browser ────────────────────────┐
@@ -38,12 +38,14 @@ app/
 components/
   ui/                   shadcn/ui primitives, restyled to the design system
   soundboard/           Pad, PadGrid, SoundDisplay (LCD), FocusModeToggle, Toolbar, ModeToggle
-  shell/                AppFooter (stats + version chip), VersionSheet
+  shell/                shared workspace tabs, spacing, AppFooter, VersionSheet
+  studio/               Studio transport, pads, layers, hit editor and project sheets
   editor/               PadEditor, SoundPicker, EditToolbar
   profiles/             ProfileSwitcher, RenameProfileDialog
   presets/              PresetPicker
 features/
   soundboard/           board reducer, actions, selectors, BoardProvider
+  studio/               controller, project schema, local draft storage, useStudio
 lib/
   audio/                AudioEngine, buffer cache, unlock helper
   storage/              ProfileStore, schema (Zod), migrations
@@ -76,7 +78,7 @@ docs/                   this documentation
 | `hooks/`              | Bridge React ↔ `lib/*` (subscribe, effects, refs)                                | Hold business rules                             |
 | `components/`         | Presentation and interaction wiring                                              | Contain storage or audio internals              |
 
-`lib/audio` and `lib/storage` are framework-free TypeScript so they can be unit-tested without React and reused later (e.g. by a Phase 2 recorder or a cloud-sync adapter).
+`lib/audio` and `lib/storage` are framework-free TypeScript so they can be unit-tested without React and reused by Studio and future persistence adapters.
 
 ## 4. Client / server boundary
 
@@ -126,6 +128,12 @@ select profile/preset
   → grid animates layout change (Motion layout animation, reduced-motion aware)
 ```
 
+### Studio recording, playback and persistence
+
+`Workspace` mounts one active surface under the shared audio/profile providers. `useStudio` owns the controller subscription and cleanup; `features/studio/controller.ts` owns recording state, the audio-clock scheduler, project edits and session undo. The separate `fidgetbeatz:studio:v1` storage key preserves editable projects independently of saved soundboard profiles.
+
+Studio captures explicit pad actions through the controller. **Do not subscribe to engine trigger notifications to record:** those notifications also describe scheduled playback and would record existing layers again. Scheduled playback and hit audition use polyphonic voices so Soundboard's catalog choke rules cannot interrupt matching Studio sounds. WAV export uses `lib/audio/studio-export.ts` and excludes listening gain and metronome clicks. See [studio-runtime.md](studio-runtime.md) for offsets, interval boundaries, recovery validation and undo semantics.
+
 ## 6. Board state (summary)
 
 ```ts
@@ -143,26 +151,25 @@ Full type definitions: `docs/profiles-and-presets.md`.
 
 ## 7. Key decisions
 
-| ADR                                                    | Decision                                                                          |
-| ------------------------------------------------------ | --------------------------------------------------------------------------------- |
-| [0001](decisions/0001-local-audio-assets.md)           | Bundle licensed audio locally instead of a live sound API                         |
-| [0002](decisions/0002-no-backend-in-phase-1.md)        | No backend / route handlers; keep app statically exportable                       |
-| [0003](decisions/0003-localstorage-for-profiles.md)    | localStorage + versioned schema for profiles                                      |
-| [0004](decisions/0004-audio-playback-strategy.md)      | Pre-decoded AudioBuffers + one-shot source nodes, WAV one-shots                   |
-| [0005](decisions/0005-ui-and-interaction-libraries.md) | Tailwind + restyled shadcn/ui + Motion + dnd-kit; no state library                |
-| [0006](decisions/0006-visitor-stats-and-version.md)    | External counter for live stats; version from build; app stays static             |
-| [0007](decisions/0007-layer-mixer-and-export.md)       | (Proposed, Phase 2) Layers as event sequences; WAV export via OfflineAudioContext |
-| [0008](decisions/0008-synthesized-sound-library.md)    | Synthesize the Phase 1 sound library in-house (CC0, deterministic)                |
+| ADR                                                    | Decision                                                                    |
+| ------------------------------------------------------ | --------------------------------------------------------------------------- |
+| [0001](decisions/0001-local-audio-assets.md)           | Bundle licensed audio locally instead of a live sound API                   |
+| [0002](decisions/0002-no-backend-in-phase-1.md)        | No backend / route handlers; keep app statically exportable                 |
+| [0003](decisions/0003-localstorage-for-profiles.md)    | localStorage + versioned schema for profiles                                |
+| [0004](decisions/0004-audio-playback-strategy.md)      | Pre-decoded AudioBuffers + one-shot source nodes, WAV one-shots             |
+| [0005](decisions/0005-ui-and-interaction-libraries.md) | Tailwind + restyled shadcn/ui + Motion + dnd-kit; no state library          |
+| [0006](decisions/0006-visitor-stats-and-version.md)    | External counter for live stats; version from build; app stays static       |
+| [0007](decisions/0007-layer-mixer-and-export.md)       | Implemented: independent event patterns; WAV export via OfflineAudioContext |
+| [0008](decisions/0008-synthesized-sound-library.md)    | Synthesize the Phase 1 sound library in-house (CC0, deterministic)          |
 
-## 8. Extension points (not implemented in Phase 1)
+## 8. Future extension points
 
-| Future feature                 | Where it plugs in                                                                                                                                             |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Layer mixer + export (Phase 2) | Subscribe to `AudioEngine` trigger events; layers are event sequences replayed via `engine.play(id, { when })`; WAV export via OfflineAudioContext (ADR 0007) |
-| Guided songs (Phase 3)         | A song = preset + timed pad sequence; drives pad highlight state; reuses engine scheduling                                                                    |
-| Cloud sync                     | Second implementation of the `ProfileStore` interface                                                                                                         |
-| More sound packs               | Additional entries in `data/sounds` + files; catalog already category-indexed                                                                                 |
-| External sound discovery       | Optional, isolated feature behind a server route; core board must work without it                                                                             |
+| Future feature           | Where it plugs in                                                                          |
+| ------------------------ | ------------------------------------------------------------------------------------------ |
+| Guided songs (Phase 3)   | A song = preset + timed pad sequence; drives pad highlight state; reuses engine scheduling |
+| Cloud sync               | Second implementation of the `ProfileStore` interface                                      |
+| More sound packs         | Additional entries in `data/sounds` + files; catalog already category-indexed              |
+| External sound discovery | Optional, isolated feature behind a server route; core board must work without it          |
 
 These are notes, not commitments. Don't build scaffolding for them now.
 

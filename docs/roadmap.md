@@ -88,6 +88,13 @@ The user authorized implementation on 2026-12-02 using the latest Figma Make pro
 - Focused single-hit editor: stable hit selection/deletion, individual volume, millisecond timing fields and Earlier/Later controls with undo. Timing correction is secondary; drag/zoom/snap remain future refinements. Layer clearing is distinct from resetting the project.
 - Defer clip trimming, cross-layer hit movement and advanced arrangement tools.
 
+### Follow-up after the Studio checkpoint
+
+1. **Real-device audio pass:** follow [device-testing.md](device-testing.md) on iOS Safari and Android Chrome. Record audible first-hit/overlap latency, interruptions, silent switch and a 30-layer/60-second WAV export's duration and memory behavior. Desktop emulation cannot close this gate.
+2. **Focused usability pass:** test whether a new user can set up a saved soundboard, explicitly create a Studio layer from it, record two layers, undo a take and export without coaching. Clarify the difference between saved soundboards, shipped presets and recorded layers only where observation shows confusion; keep the approved shared tabs and spacing.
+3. **Local recovery and undo expectations:** make browser-local persistence and session-only undo understandable inside Project/settings and verify users can distinguish a WAV download from an editable project backup. Undo now stays beside capture controls; avoid adding persistent explanatory clutter back to the main workspace.
+4. **Controller API hardening:** running Replace is not exposed by the current UI. Before adding it, cancel only the target layer's already-queued future starts at the capture boundary and regression-test the scheduler lookahead edge. Keep current stopped-only Replace behavior until then.
+
 ## Phase 3 — Accounts, saved songs and community (not started)
 
 - User accounts and profile features, distinct from today's browser-local soundboard profiles.

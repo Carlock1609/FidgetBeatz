@@ -32,13 +32,15 @@ Stop immediately cancels scheduled and sounding audio and discards an unfinished
 
 ## Add, replace and editing
 
+The current Replace take control requires stopped transport; existing layers play again when replacement recording starts.
+
 For a new/empty layer, recording creates a whole-bar pattern whose offset is the actual capture start. For Add hits on a recorded layer, the original phase and pattern length are preserved; captured hits map into that source pattern. Add completes automatically after one source-pattern duration; Finish can end the capture sooner at a bar boundary. Existing recorded hits continue playing during Add. Replace suppresses the old source during capture and swaps it only on successful completion. Stop and Cancel leave the old source untouched. Confirmation belongs to the UI before Replace, Clear or Delete.
 
 Recorded hits have stable unique IDs, sound IDs, timestamps and volume snapshots. Changing presets or future pad defaults never changes recorded sounds or hit levels. Pad volume controls future pad hits; individual-hit volume controls only that event and its repetitions. Layer volume and mute control the layer mix. Master listening volume and metronome volume are monitoring settings and are excluded from WAV export.
 
 Selection and audition never create events. Layer and hit mutations are blocked while a take is pending; monitoring settings remain available. Hit correction stops playback, changes only the source event, and clamps its time to `[0, pattern length − 0.001 seconds]` at millisecond precision. Original performance timing is retained unless the user explicitly corrects it. Clear layer preserves name, pads, mixer settings and pattern length. Song duration derives from the longest layer with hits, so clearing/deleting its material can shrink the displayed/export window without resetting phases during continuing playback. Tempo is locked once any recorded material exists, and while playing or recording. Starting a new project permits a new tempo. Pattern resizing and free timing are deferred.
 
-Undo keeps up to 40 project-edit snapshots in the current Studio session. It covers takes, hit corrections, pad/layer edits, clear and delete; monitoring changes do not add history entries. Undo last take restores only the most recently completed take's layer events, length and offset, preserving other layers and the current layer's mixer/pad settings. It is available once per completed take. If that layer was deleted, restore it with Undo first. Neither history nor Undo last take survives reload. New project clears both histories.
+Undo keeps up to 40 project-edit snapshots in the current Studio session. It covers takes, hit corrections, pad/layer edits, clear and delete; monitoring changes do not add history entries. Undo last take restores only the most recently completed take's layer events, length and offset, preserving other layers and the current layer's mixer/pad settings. It is available once per completed take. Any successful ordinary Undo or actual tempo change invalidates the separate take safeguard, preventing stale material from being restored after history traversal or at a different tempo. If the take's layer was deleted, ordinary Undo can restore that project state; it does not restore the dedicated take safeguard. Neither history nor Undo last take survives reload. New project clears both histories.
 
 ## Playback, export and recovery
 
@@ -51,6 +53,12 @@ Editable drafts use the separate local-storage key `fidgetbeatz:studio:v1`, with
 Desktop browser automation and unit tests validate these contracts. Physical-device latency, background interruption behavior and export memory/time still require real-phone testing before increasing limits.
 
 ## Verification — December 3, 2026
+
+### Final merge-checkpoint verification
+
+Executable source `699c66f` includes the stale take-undo recovery fix, polyphonic hit-audition fix and Next.js/ESLint 16.4.5 patch. All 205 unit/component tests, lint/TSDoc, typecheck, formatting and the default static build passed. The stats service passed its typecheck and 22 tests. Full Playwright: **163 passed, 17 intentional skips, zero failures**, including 85 Studio and 78 Soundboard checks. QA verified the compiled commit/build metadata. The Critic re-reviewed both safety fixes with no remaining blockers in that reviewed scope. See [release-readiness.md](release-readiness.md) for security applicability and remaining physical-device gates.
+
+The earlier verification entries below are historical results from intermediate builds.
 
 - After integrating current `main` (including soundboard pad volume and output metering), `npm run check`: lint, TypeScript and all 200 unit/component tests pass.
 - `npm run format:check` and `git diff --check`: pass.
