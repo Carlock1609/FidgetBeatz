@@ -266,6 +266,52 @@ test("Soundboard and Studio use equal gaps between their related rows", async ({
   }
 });
 
+test("auditioning a choke sound leaves Studio playback voices running", async ({ page }) => {
+  const project = seededProject();
+  project.layers[0]!.patternLength = 4;
+  project.layers[0]!.pads[0]!.soundId = "bass-sub-c-01";
+  project.layers[0]!.hits = Array.from({ length: 40 }, (_, index) => ({
+    ...project.layers[0]!.hits[0]!,
+    id: `bass-${index}`,
+    soundId: "bass-sub-c-01",
+    time: index / 10,
+    volume: 0.2,
+  }));
+  await page.addInitScript(
+    ({ key, project }) => {
+      localStorage.setItem(key, JSON.stringify(project));
+      const counts = { starts: 0, stops: 0 };
+      Object.defineProperty(window, "qaAuditionCounts", { value: counts });
+      const start = AudioBufferSourceNode.prototype.start;
+      const stop = AudioBufferSourceNode.prototype.stop;
+      AudioBufferSourceNode.prototype.start = function (...args) {
+        if (this.context instanceof AudioContext) counts.starts++;
+        start.apply(this, args);
+      };
+      AudioBufferSourceNode.prototype.stop = function (...args) {
+        if (this.context instanceof AudioContext) counts.stops++;
+        stop.apply(this, args);
+      };
+    },
+    { key: STUDIO_KEY, project },
+  );
+  await openStudio(page);
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await page.getByRole("tab", { name: "Layers", exact: true }).click();
+  await page.getByRole("button", { name: "Edit hits", exact: true }).click();
+  await page.getByTestId("hit-row").first().click();
+  const counts = () =>
+    page.evaluate(() => ({
+      ...(window as unknown as { qaAuditionCounts: { starts: number; stops: number } })
+        .qaAuditionCounts,
+    }));
+  await expect.poll(async () => (await counts()).starts).toBeGreaterThan(0);
+  const before = await counts();
+  await page.getByRole("button", { name: "Audition hit", exact: true }).click();
+  await expect.poll(async () => (await counts()).starts).toBeGreaterThan(before.starts);
+  expect((await counts()).stops).toBe(before.stops);
+});
+
 test("idle audition and view changes preserve the empty project", async ({ page }) => {
   await openStudio(page);
   await page.getByTestId("studio-pad").first().click();

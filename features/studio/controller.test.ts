@@ -378,3 +378,69 @@ it("prunes removed layer/project buses and reactivates mix correctly after effec
   expect(engine.groupVolumes.size).toBe(1);
   expect(engine.groupVolumes.get(current)).toBe(0.4);
 });
+
+describe("Undo take recovery safety", () => {
+  async function recordTwoTakes() {
+    const { engine, controller } = setup();
+    controller.updateSettings({ countInBars: 0 });
+    const layer = controller.getSnapshot().project.layers[0]!;
+    for (const pad of layer.pads.slice(0, 2)) {
+      await controller.record("add");
+      engine.currentTime += 0.14;
+      controller.trigger(pad);
+      controller.finish();
+      engine.currentTime += 2.01;
+      controller.tick();
+      controller.stop();
+    }
+    expect(controller.getSnapshot().project.layers[0]!.hits).toHaveLength(2);
+    expect(controller.getSnapshot().canUndoTake).toBe(true);
+    return { engine, controller, layerId: layer.id };
+  }
+
+  function expectRecoverable(controller: StudioController) {
+    const current = controller.getSnapshot().project;
+    expect(projectSchema.safeParse(current).success).toBe(true);
+    const saved = recoverProject(localStorage);
+    expect(saved.status).toBe("recovered");
+    if (saved.status === "recovered") expect(saved.project).toEqual(current);
+    const reloaded = new StudioController(new FakeEngine() as unknown as AudioEngine);
+    reloaded.hydrate(localStorage);
+    expect(reloaded.getSnapshot().recoveryStatus).toBe("recovered");
+    expect(reloaded.getSnapshot().project).toEqual(current);
+  }
+
+  it("invalidates the dedicated take safeguard when ordinary Undo restores an earlier project", async () => {
+    const { controller } = await recordTwoTakes();
+    controller.undo();
+    expect(controller.getSnapshot().canUndoTake).toBe(false);
+    controller.undo();
+    expect(controller.getSnapshot().project.layers[0]!.hits).toHaveLength(0);
+    controller.setTempo(100);
+    const before = structuredClone(controller.getSnapshot().project);
+    controller.undoLastTake();
+    expect(controller.getSnapshot().project).toEqual(before);
+    expect(controller.getSnapshot().project.layers[0]!.patternLength).toBeCloseTo(2.4);
+    expectRecoverable(controller);
+  });
+
+  it("invalidates a pre-clear take safeguard on tempo change while preserving current pad and mixer settings", async () => {
+    const { controller, engine, layerId } = await recordTwoTakes();
+    const padId = controller.getSnapshot().project.layers[0]!.pads[0]!.id;
+    controller.updateLayer(layerId, { volume: 0.3, muted: true });
+    controller.updatePad(layerId, padId, { volume: 1.7, color: "cyan" });
+    controller.clearLayer(layerId);
+    expect(controller.getSnapshot().canUndoTake).toBe(true);
+    controller.setTempo(100);
+    expect(controller.getSnapshot().canUndoTake).toBe(false);
+    const before = structuredClone(controller.getSnapshot().project);
+    controller.undoLastTake();
+    expect(controller.getSnapshot().project).toEqual(before);
+    expect(before.layers[0]!.volume).toBe(0.3);
+    expect(before.layers[0]!.muted).toBe(true);
+    expect(before.layers[0]!.pads[0]!.volume).toBe(1.7);
+    expect(before.layers[0]!.pads[0]!.color).toBe("cyan");
+    expect(engine.groupVolumes.get(layerId)).toBe(0);
+    expectRecoverable(controller);
+  });
+});

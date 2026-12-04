@@ -1122,7 +1122,12 @@ export function Studio({ onExit }: { onExit: () => void }) {
                     variant="outline"
                     onClick={() => {
                       void engine.unlock();
-                      engine.play(chosenHit.soundId, { gain: chosenHit.volume * layer.volume });
+                      // Audition bypasses catalog choke rules so matching voices in other layers
+                      // keep playing. This preview intentionally uses the hit/layer level even muted.
+                      engine.play(chosenHit.soundId, {
+                        gain: chosenHit.volume * layer.volume,
+                        polyphonic: true,
+                      });
                     }}
                   >
                     Audition hit

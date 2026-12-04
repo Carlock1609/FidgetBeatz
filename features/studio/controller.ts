@@ -491,6 +491,10 @@ export class StudioController {
   };
   /**
    * Change shared tempo only while stopped and without recorded material.
+   *
+   * @remarks
+   * An actual tempo change invalidates the dedicated take safeguard: its stored pattern
+   * duration and hit timing belong to the previous tempo and must not re-enter recovery.
    * @param bpm - A supported tempo in beats per minute; invalid values are ignored.
    */
   setTempo = (bpm: number) => {
@@ -505,6 +509,10 @@ export class StudioController {
       return;
     }
     if (!Number.isFinite(bpm) || bpm < STUDIO_LIMITS.minBpm || bpm > STUDIO_LIMITS.maxBpm) return;
+    if (bpm !== this.state.project.bpm) {
+      this.lastTake = null;
+      this.publish({ canUndoTake: false });
+    }
     this.commit(
       {
         ...this.state.project,
@@ -889,14 +897,18 @@ export class StudioController {
    *
    * @remarks
    * Stops transport and uses bounded session-only history; it never implies cross-session undo.
+   * Restoring an earlier project invalidates the separate take snapshot, which may refer
+   * to material removed by history traversal. A new completed take creates a new safeguard.
    */
   undo = () => {
     if (!this.editable()) return;
     const entry = this.history.pop();
     if (!entry) return;
     this.stop();
+    this.lastTake = null;
     this.syncLayerMix(entry.project);
     this.publish({
+      canUndoTake: false,
       project: { ...entry.project, settings: this.state.project.settings },
       undoLabel: this.history.at(-1)?.label ?? null,
       selectedLayerId: entry.project.layers.some((l) => l.id === this.state.selectedLayerId)
@@ -909,8 +921,8 @@ export class StudioController {
    * Restore the latest completed take layer events, length and offset once.
    *
    * @remarks
-   * Other layers and current mixer or pad settings survive. A deleted target layer must
-   * first be restored with ordinary Undo. This safeguard is session-only.
+   * Other layers and current mixer or pad settings survive. Ordinary Undo or an actual
+   * tempo change invalidates this session-only safeguard to prevent restoring stale material.
    */
   undoLastTake = () => {
     if (!this.editable() || !this.lastTake) return;
@@ -918,7 +930,9 @@ export class StudioController {
     this.stop();
     const layer = this.state.project.layers.find((l) => l.id === last.layerId);
     if (!layer) {
-      this.publish({ error: "Restore the deleted layer with Undo before undoing its take." });
+      this.publish({
+        error: "This layer no longer exists. Use Undo to restore its project state.",
+      });
       return;
     }
     this.replaceLayer(
