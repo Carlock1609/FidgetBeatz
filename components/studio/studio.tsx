@@ -11,6 +11,8 @@ import {
   Plus,
   Square,
   Undo2,
+  Timer,
+  Volume2,
 } from "lucide-react";
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { Button } from "@/components/ui/button";
@@ -410,18 +412,33 @@ export function Studio({ onExit }: { onExit: () => void }) {
             <strong>{seconds(transport.position)}</strong>
             <span>Song {seconds(duration)}</span>
           </div>
-          <button
-            type="button"
-            className="studio-tempo"
-            aria-label={`${project.bpm} BPM · Timing settings`}
-            disabled={busy}
-            onClick={() => setSheet("timing")}
-          >
-            <strong>{project.bpm}</strong>{" "}
-            <span>
-              BPM <ChevronDown aria-hidden className="inline size-2.5" />
-            </span>
-          </button>
+          {/* Keep beat timing together; listening gain remains a separate monitoring control. */}
+          <div className="studio-timing-controls" role="group" aria-label="Tempo and metronome">
+            <button
+              type="button"
+              className="studio-tempo"
+              aria-label={`${project.bpm} BPM · Timing settings`}
+              disabled={busy}
+              onClick={() => setSheet("timing")}
+            >
+              <strong>{project.bpm}</strong>{" "}
+              <span>
+                BPM <ChevronDown aria-hidden className="inline size-2.5" />
+              </span>
+            </button>
+            <button
+              type="button"
+              className="studio-metronome"
+              aria-pressed={project.settings.metronome}
+              disabled={busy}
+              onClick={() => actions.updateSettings({ metronome: !project.settings.metronome })}
+            >
+              <Timer aria-hidden />
+              <span>
+                Metronome <strong>{project.settings.metronome ? "On" : "Off"}</strong>
+              </span>
+            </button>
+          </div>
           <div className="studio-status" data-testid="studio-status" role="status">
             {studio.preparing
               ? "Loading sounds…"
@@ -714,23 +731,17 @@ export function Studio({ onExit }: { onExit: () => void }) {
           >
             {focus ? <Minimize2 /> : <Maximize2 />}
           </Button>
-          <label className="studio-check">
-            <input
-              type="checkbox"
-              aria-label={`Click ${project.settings.metronome ? "on" : "off"} · Metronome`}
-              checked={project.settings.metronome}
-              disabled={busy}
-              onChange={(e) => actions.updateSettings({ metronome: e.target.checked })}
-            />
-            <span>Click {project.settings.metronome ? "on" : "off"}</span>
-          </label>
           <button
             type="button"
             className="studio-master-button"
             onClick={() => setSheet("timing")}
-            aria-label={`Master ${Math.round(project.settings.masterVolume * 100)}% · Master listening volume`}
+            aria-label={`Listening volume ${Math.round(project.settings.masterVolume * 100)}% · Open audio settings`}
+            aria-haspopup="dialog"
+            aria-expanded={sheet === "timing"}
           >
-            Master <span>{Math.round(project.settings.masterVolume * 100)}%</span>
+            <Volume2 aria-hidden />
+            Listening volume <span>{Math.round(project.settings.masterVolume * 100)}%</span>
+            <ChevronDown aria-hidden />
           </button>
         </footer>
         {!focus && (

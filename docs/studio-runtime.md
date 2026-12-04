@@ -4,6 +4,8 @@ Implemented on `codex/studio-layering-design` following the December 2, 2026 Stu
 
 ## Shared Soundboard / Studio flow — December 3 UI revision
 
+The transport groups the explicitly labeled Metronome On/Off toggle beside tempo. Listening volume is a separate speaker-labeled, bordered settings button in the footer with its percentage and a chevron. It opens Timing & listening for metronome level, count-in and monitoring gain; monitoring gain remains excluded from WAV exports.
+
 The workspace and Pads / Layers tab strips share their selected highlight, flush square center seam, rounded outer corners, and explicit keyboard activation. Each strip always has exactly one selected view; moving keyboard focus alone does not switch it.
 
 Soundboard and Studio are equal tabs in a connected two-option tab strip. Exactly one tab is selected, with a bright fill. Both views use identical header geometry. Left/Right and Home/End move focus; Enter/Space activate the focused tab. Activation retains the existing unfinished-take safeguards, and returning selects and focuses Soundboard. Focus/edit modes hide the workspace tabs and omit the corresponding tab-panel semantics.

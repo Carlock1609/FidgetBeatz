@@ -295,6 +295,43 @@ test("Undo last take recovers the layer before a recording", async ({ page }) =>
   await expect(page.getByTestId("hit-row")).toHaveCount(0);
 });
 
+test("metronome is grouped with tempo and listening volume opens its settings", async ({
+  page,
+}) => {
+  await openStudio(page);
+  const timingControls = page.getByRole("group", { name: "Tempo and metronome", exact: true });
+  const metronome = timingControls.getByRole("button", { name: /^Metronome (On|Off)$/ });
+  await expect(timingControls.getByRole("button", { name: /Timing settings$/ })).toBeVisible();
+  const original = await metronome.getAttribute("aria-pressed");
+  await metronome.click();
+  await expect(metronome).toHaveAttribute("aria-pressed", original === "true" ? "false" : "true");
+  const volume = page.getByRole("button", { name: /Listening volume .*Open audio settings/ });
+  await expect(volume).toHaveAttribute("aria-haspopup", "dialog");
+  await volume.click();
+  await expect(page.getByRole("dialog", { name: "Timing & listening", exact: true })).toBeVisible();
+  const percentage = page.getByRole("spinbutton", {
+    name: "Exact master listening volume percentage",
+    exact: true,
+  });
+  await percentage.fill("65");
+  await percentage.press("Tab");
+  await page.keyboard.press("Escape");
+  await expect(volume).toContainText("65%");
+  await expect(volume).toHaveAttribute("aria-expanded", "false");
+  for (const viewport of [
+    { width: 393, height: 844 },
+    { width: 852, height: 393 },
+    { width: 1280, height: 720 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await expect(metronome).toBeInViewport({ ratio: 1 });
+    await expect(volume).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+  }
+});
+
 test("workspace tabs keep exactly one selection and support keyboard activation", async ({
   page,
 }) => {

@@ -132,6 +132,38 @@
   font-size: 18px;
   line-height: 1.15;
 }
+.studio-timing-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.studio-metronome {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--bg);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.studio-metronome[aria-pressed="true"] {
+  background: var(--surface-2);
+  border-color: var(--text-muted);
+}
+.studio-metronome svg {
+  width: 16px;
+  height: 16px;
+}
+.studio-metronome strong {
+  display: block;
+  font-size: 10px;
+  color: var(--text-muted);
+}
 .studio-status {
   grid-column: 1 / -1;
   font-size: 10px;
@@ -327,11 +359,23 @@
   padding-inline: 5px;
   font-size: 11px;
 }
-.studio-master-button {
+.studio-footer > .studio-master-button {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 8px;
   min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface-1);
+  font-size: 12px;
+}
+.studio-master-button:hover {
+  border-color: var(--text-muted);
+}
+.studio-master-button svg {
+  width: 16px;
+  height: 16px;
 }
 .studio-master-button span {
   color: var(--text-muted);
