@@ -343,9 +343,7 @@ test("Undo last take recovers the layer before a recording", async ({ page }) =>
   await expect(page.getByTestId("hit-row")).toHaveCount(0);
 });
 
-test("metronome is grouped with tempo and listening volume opens its settings", async ({
-  page,
-}) => {
+test("metronome is grouped with tempo and listening volume adjusts directly", async ({ page }) => {
   await openStudio(page);
   const timingControls = page.getByRole("group", { name: "Tempo and metronome", exact: true });
   const metronome = timingControls.getByRole("button", { name: /^Metronome (On|Off)$/ });
@@ -353,10 +351,14 @@ test("metronome is grouped with tempo and listening volume opens its settings", 
   const original = await metronome.getAttribute("aria-pressed");
   await metronome.click();
   await expect(metronome).toHaveAttribute("aria-pressed", original === "true" ? "false" : "true");
-  const volume = page.getByRole("button", { name: /Listening volume .*Open audio settings/ });
-  await expect(volume).toHaveAttribute("aria-haspopup", "dialog");
-  await volume.click();
-  await expect(page.getByRole("dialog", { name: "Timing & listening", exact: true })).toBeVisible();
+  const volume = page.getByRole("slider", { name: "Listening volume", exact: true });
+  await volume.press("Home");
+  await expect(volume).toHaveAttribute("aria-valuenow", "0");
+  await expect.poll(async () => (await savedProject(page))?.settings.masterVolume).toBe(0);
+  await volume.press("End");
+  await expect(volume).toHaveAttribute("aria-valuenow", "100");
+  // The precise settings control and the always-visible slider share one monitoring value.
+  await timingControls.getByRole("button", { name: /Timing settings$/ }).click();
   const percentage = page.getByRole("spinbutton", {
     name: "Exact master listening volume percentage",
     exact: true,
@@ -364,8 +366,10 @@ test("metronome is grouped with tempo and listening volume opens its settings", 
   await percentage.fill("65");
   await percentage.press("Tab");
   await page.keyboard.press("Escape");
-  await expect(volume).toContainText("65%");
-  await expect(volume).toHaveAttribute("aria-expanded", "false");
+  await expect(volume).toHaveAttribute("aria-valuenow", "65");
+  await volume.press("ArrowRight");
+  await expect(volume).toHaveAttribute("aria-valuenow", "66");
+  await expect.poll(async () => (await savedProject(page))?.settings.masterVolume).toBe(0.66);
   for (const viewport of [
     { width: 393, height: 844 },
     { width: 852, height: 393 },

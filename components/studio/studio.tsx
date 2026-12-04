@@ -13,9 +13,11 @@ import {
   Undo2,
   Timer,
   Volume2,
+  VolumeX,
 } from "lucide-react";
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { Button } from "@/components/ui/button";
+import { Slider } from "@/components/ui/slider";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { flashPad } from "@/components/soundboard/pad";
@@ -731,18 +733,31 @@ export function Studio({ onExit }: { onExit: () => void }) {
           >
             {focus ? <Minimize2 /> : <Maximize2 />}
           </Button>
-          <button
-            type="button"
-            className="studio-master-button"
-            onClick={() => setSheet("timing")}
-            aria-label={`Listening volume ${Math.round(project.settings.masterVolume * 100)}% · Open audio settings`}
-            aria-haspopup="dialog"
-            aria-expanded={sheet === "timing"}
-          >
-            <Volume2 aria-hidden />
-            Listening volume <span>{Math.round(project.settings.masterVolume * 100)}%</span>
-            <ChevronDown aria-hidden />
-          </button>
+          {/* Monitoring gain is immediate and independent of the recorded layer/hit gains. */}
+          <div className="studio-listening-volume" role="group" aria-label="Listening volume">
+            <div className="studio-listening-label">
+              <span>Listening volume</span>
+              <output>{Math.round(project.settings.masterVolume * 100)}%</output>
+            </div>
+            <div className="studio-listening-slider">
+              {project.settings.masterVolume === 0 ? (
+                <VolumeX aria-hidden />
+              ) : (
+                <Volume2 aria-hidden />
+              )}
+              <Slider
+                className="w-24 sm:w-32"
+                aria-label="Listening volume"
+                min={0}
+                max={100}
+                step={1}
+                value={[Math.round(project.settings.masterVolume * 100)]}
+                onValueChange={([value]) =>
+                  actions.updateSettings({ masterVolume: (value ?? 0) / 100 })
+                }
+              />
+            </div>
+          </div>
         </footer>
         {!focus && (
           <div className="studio-project-bar">
