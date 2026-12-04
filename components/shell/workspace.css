@@ -1,4 +1,4 @@
-/* Both surfaces share identity, step navigation and neutral controls. Pad color stays on pads. */
+/* Both surfaces share identity, workspace navigation and neutral controls. Pad color stays on pads. */
 /* Keep workspace navigation anchored while the bodies use different flex/grid layouts. */
 .workspace-shell {
   padding: env(safe-area-inset-top) max(12px, env(safe-area-inset-right))
@@ -47,45 +47,38 @@
 }
 .workspace-navigation {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 20px minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 5px;
   align-items: center;
   margin-bottom: 10px;
-}
-/* Separate caption rows keep the arrow centered on the buttons at every viewport size. */
-.workspace-nav-step {
-  display: contents;
-}
-.workspace-nav-step:first-child > * {
-  grid-column: 1;
-}
-.workspace-nav-step:last-child > * {
-  grid-column: 3;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-1);
 }
 .workspace-navigation button {
-  grid-row: 1;
   display: flex;
   align-items: center;
   min-height: 44px;
   width: 100%;
   justify-content: center;
   gap: 10px;
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
   border-radius: 10px;
   padding: 8px 11px;
   text-align: left;
   font-size: 13px;
   font-weight: 650;
-  color: var(--text-muted);
-  background: var(--surface-1);
+  color: var(--text);
+  background: transparent;
   transition:
     background-color 150ms ease,
     border-color 150ms ease;
 }
 .workspace-navigation button[aria-pressed="true"] {
-  color: var(--bg);
-  background: var(--text);
-  border-color: var(--text);
+  color: var(--text);
+  background: var(--surface-2);
+  border-color: var(--text-muted);
 }
 .workspace-navigation button:hover:not(:disabled) {
   border-color: var(--text);
@@ -93,27 +86,6 @@
 .workspace-navigation button:disabled {
   opacity: 0.5;
   cursor: default;
-}
-.workspace-step {
-  color: var(--text-muted);
-  font-family: var(--font-mono);
-  font-size: 10px;
-}
-.workspace-step-detail {
-  grid-row: 2;
-  display: block;
-  text-align: center;
-  font-size: 9px;
-  font-weight: 400;
-  color: var(--text-muted);
-}
-.workspace-flow-arrow {
-  grid-column: 2;
-  grid-row: 1;
-  width: 14px;
-  height: 14px;
-  margin: auto;
-  color: var(--text-muted);
 }
 .workspace-header button:focus-visible {
   outline: 2px solid var(--focus);
@@ -206,9 +178,6 @@
   .workspace-navigation button {
     font-size: 14px;
   }
-  .workspace-step-detail {
-    font-size: 10px;
-  }
 }
 @media (orientation: landscape) and (max-height: 540px) {
   .workspace-shell {
@@ -225,7 +194,6 @@
     height: 18px;
   }
   .workspace-navigation {
-    grid-template-columns: minmax(0, 1fr) 12px minmax(0, 1fr);
     gap: 3px;
     margin-bottom: 6px;
   }
@@ -234,15 +202,6 @@
     padding-inline: 7px;
     min-height: 44px;
     font-size: 11px;
-  }
-  .workspace-step {
-    display: none;
-  }
-  .workspace-step-detail {
-    font-size: 8px;
-  }
-  .workspace-flow-arrow {
-    width: 10px;
   }
   .soundboard-tools small {
     display: none;
@@ -272,7 +231,6 @@
   .workspace-navigation {
     margin-bottom: 6px;
   }
-  .workspace-step-detail,
   .soundboard-shell .soundboard-tools small {
     display: none;
   }

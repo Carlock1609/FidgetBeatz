@@ -1,9 +1,9 @@
 "use client";
 
-import { ArrowRight, SlidersHorizontal } from "lucide-react";
+import { SlidersHorizontal } from "lucide-react";
 import "./workspace.css";
 
-/** The two complementary workspaces: prepare and audition pads, then record a layered beat. */
+/** Equal workspace destinations for preparing/auditioning pads and recording layered beats. */
 export type WorkspaceName = "soundboard" | "studio";
 
 /**
@@ -13,8 +13,8 @@ export type WorkspaceName = "soundboard" | "studio";
  * The parent owns the active workspace and implements navigation. Switching here never arms
  * recording, changes a profile or clears a draft. `onProject` optionally exposes the Studio's
  * project sheet; `navigationDisabled` lets the parent protect an active take or preparation.
- * Step descriptions sit outside the buttons so visible and accessible button names both
- * remain exactly Soundboard and Studio. Both parents use `workspace-shell` for identical
+ * Equal-size controls present peer destinations; the pressed state identifies the current view.
+ * Both parents use `workspace-shell` for identical
  * safe-area spacing; this header contains its margins so parent flex layouts cannot shift it.
  */
 export function WorkspaceHeader({
@@ -52,31 +52,24 @@ export function WorkspaceHeader({
         )}
       </div>
       <nav className="workspace-navigation" aria-label="Workspaces">
-        <div className="workspace-nav-step">
-          <button
-            type="button"
-            aria-pressed={active === "soundboard"}
-            disabled={navigationDisabled}
-            onClick={() => active !== "soundboard" && onNavigate("soundboard")}
-            data-soundboard-entry
-          >
-            Soundboard
-          </button>
-          <span className="workspace-step-detail">01 · Set up &amp; play</span>
-        </div>
-        <ArrowRight className="workspace-flow-arrow" aria-hidden />
-        <div className="workspace-nav-step">
-          <button
-            type="button"
-            aria-pressed={active === "studio"}
-            disabled={navigationDisabled}
-            onClick={() => active !== "studio" && onNavigate("studio")}
-            data-studio-entry
-          >
-            Studio
-          </button>
-          <span className="workspace-step-detail">02 · Record &amp; layer</span>
-        </div>
+        <button
+          type="button"
+          aria-pressed={active === "soundboard"}
+          disabled={navigationDisabled}
+          onClick={() => active !== "soundboard" && onNavigate("soundboard")}
+          data-soundboard-entry
+        >
+          Soundboard
+        </button>
+        <button
+          type="button"
+          aria-pressed={active === "studio"}
+          disabled={navigationDisabled}
+          onClick={() => active !== "studio" && onNavigate("studio")}
+          data-studio-entry
+        >
+          Studio
+        </button>
       </nav>
     </div>
   );
