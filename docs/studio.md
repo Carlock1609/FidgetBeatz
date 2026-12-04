@@ -1,10 +1,19 @@
 # Studio discovery
 
-Status: scope agreed in conversation on 2026-11-02; not implemented. Behavior and mobile layout still need discovery before coding. The addendum and this discovery document override the older bar-based loop proposal in ADR 0007.
+Status: implementation authorized on 2026-12-02 and built on `codex/studio-layering-design`. The discovery notes below preserve the earlier exploration. The current [Studio runtime contract](studio-runtime.md) resolves timing, boundaries, recovery and export behavior and supersedes conflicting proposals below.
+
+## Implemented revision — 2026-12-02
+
+- Record new layers on the next bar during playback, after the configured count-in, retaining a layer start offset. This replaces waiting for the whole shared cycle. From stopped, recording begins after the chosen count-in (immediately when off).
+- Default pad volume is copied into each new hit. Individual-hit volume, layer volume and master listening volume are separate; listening volume and metronome clicks are excluded from WAV export.
+- Undo last take restores that layer's prior hits, length and offset. General edit undo and take undo are session-only. Timing correction remains secondary within Edit hits.
+- Finish commits at the next bar and continues playback. Stop/Cancel discards an unfinished take. Short patterns repeat independently on a continuous transport; non-dividing lengths never reset at the displayed song boundary.
+- Pads and Layers, recording focus, Add hits/Replace take, hit correction, layer management, local draft recovery and local WAV download are implemented. Validation evidence and real-device limitations are recorded in the runtime contract.
+- Visual reference: [latest Figma Make prototype](https://www.figma.com/make/5q94zbDo3lSe0pVq3nDFgt/FidgetBeatz-Soundboard-Design). The user's implementation request supersedes the earlier design-only approval language.
 
 ## Accepted direction
 
-- Dedicated mobile-first Studio page for loops of any positive duration up to 60 seconds, including short 5- or 10-second loops. Zero is the timeline origin, not a playable duration.
+- Dedicated mobile-first Studio with independently repeating layer patterns, bar-aligned recording by default and automatic song length up to 60 seconds. Free-timing behavior remains under exploration.
 - Pads plus a timeline showing recorded hit markers, elapsed time and a moving red playhead.
 - Hear existing layers while recording another; switch presets between takes without changing recorded sounds.
 - Up to 30 layers with mute, volume, delete and re-record; playback and WAV download.
@@ -13,15 +22,20 @@ Status: scope agreed in conversation on 2026-11-02; not implemented. Behavior an
 - Record sound-trigger events and layer settings, then render the mix locally for export; a WAV is finished audio, not an editable project.
 - Include focused single-hit correction in the design scope: select/delete a hit and adjust its timing, with undo. Exact interactions await Figma review. Clip trimming and advanced arrangement tools remain deferred.
 
-## Recording and loop behavior
+## Recording and loop behavior — revised 2026-12-02
 
-- All layers share one project duration and timeline. The red playhead wraps to zero at the project end.
-- Users can set a duration before recording, or let Stop on the first take establish it. Recording stops automatically at 60 seconds when no shorter duration was chosen.
-- Once established, project duration stays fixed while adding layers. Stopping a later take ends capture without shortening the project or other layers.
-- Layers contain only the hits actually recorded; silence needs no events. A 30-second drumline and a second layer with just one hit at second 16 are valid together. That hit occurs once each time the 30-second project repeats.
-- Existing layers play during a new take. For the first version, capture one pass and stop capture at the project boundary; ongoing playback can loop without repeatedly recording extra hits. Distinguish take completion from stopping playback in the eventual UI.
-- A short layer does not independently repeat within the project; independent layer lengths and repeat regions are deferred.
-- Target 30 layers, including sparse accent/effect layers. Validate dense playback, local recovery and export on real phones before shipping. Layer count is separate from simultaneous audio voices; the existing engine's voice cap must be reviewed against realistic mixes.
+This revision supersedes the earlier model where short layers remained silent until the shared project wrapped.
+
+- Each layer owns a repeating pattern length. A short drum loop continues while a longer bass or melody take is recorded.
+- All layers share one tempo and time origin. The song length automatically grows to fit the longest take; shorter patterns appear as repeated copies without manual duplication.
+- Default recording endings align to bars: tap **Finish loop**, show **Finishing at end of bar…**, capture through the boundary, then repeat the finished pattern. Boundary alignment does not quantize individual hits.
+- New layers begin capture at the shared cycle start after a count-in. Exact wait, audition and cancellation behavior needs design review.
+- Pads keeps a compact transport, selected/armed layer and thin progress strip above the large pads. Layers shows the shared timeline with source-pattern markers, faint repetitions and explicit pattern boundaries.
+- Editing a source hit updates every repetition. Selecting a repeated copy focuses the source pattern; one-off copy editing and manual clip arrangement are deferred.
+- Existing layers play during a new take; switching presets between takes preserves recorded sounds.
+- Initial targets remain 30 layers and a 60-second song cap. Bar-mode duration must fit whole bars within that cap; exact limit/interruption UX needs review and real-phone validation.
+- Free timing is secondary exploration, not a finalized alternative timing model.
+- Resolve non-dividing pattern lengths, tempo/length changes, immediate Stop versus Finish loop, song-length changes after deletion, and boundary/tail/export handling before implementation. See the [current Figma handoff](studio-figma-brief.md).
 
 ## Hit correction and layer reset — proposed design scope
 
@@ -33,10 +47,10 @@ This expands the earlier blanket deferral of individual-hit editing. The owner r
 - Select events by stable identity, not sound/time alone: two hits can have the same sound and timestamp, and deleting one must not delete both. The editable storage model will need stable event identifiers; no schema/code change is made in this PR.
 - Aiming at a dense cluster should reveal a zoomed view or a selectable hit list, not silently choose an arbitrary event. The thin Pads strip stays an overview; design a clear route into Edit hits instead of crowding it with tiny editing handles.
 - **Undo** must recover accidental hit deletion and timing changes. Show the before/after state and audition the correction. Define exact undo scope, optional redo and history persistence during design/technical discovery; do not imply unlimited or cross-session undo.
-- **Clear layer** removes that layer's events while preserving its name/settings and shared project duration, with confirmation or a clearly recoverable undo flow. It is distinct from Delete layer, replacing a take, resetting a board/preset and starting a new project. Full-project clearing requires a separate explicit action and confirmation.
+- **Clear layer** removes that layer's events while preserving its name/settings; pattern-length and automatic song-length effects need review, with confirmation or a clearly recoverable undo flow. It is distinct from Delete layer, replacing a take, resetting a board/preset and starting a new project. Full-project clearing requires a separate explicit action and confirmation.
 - Existing-layer recording should offer clearly distinguished **Add hits** (preserve existing events) and **Replace take** (explicit destructive replacement with a safeguard) as the recommended Figma exploration. No automatic deletion of nearby events when recording a replacement: close-together hits may be intentional. Exact default/mode naming still needs agreement.
 - Merely selecting a hit/layer, changing views, or tapping a pad for audition must not mutate recorded events. Recording changes happen only after explicit arming/Record. Propose disabling hit mutations while a take is recording; define whether edits during playback are allowed before implementation.
-- Timing edits affect only that event's start time, leaving the shared project length and other layers unchanged. Optional snap must be explicit; don't silently quantize the original performance. Define timing precision, loop-boundary behavior and treatment of currently sounding tails before implementation.
+- Timing edits affect only that event's start time, updating its repetitions while leaving other layers unchanged; boundary behavior needs review. Optional snap must be explicit; don't silently quantize the original performance. Define timing precision, loop-boundary behavior and treatment of currently sounding tails before implementation.
 
 ## Saved concept and handoff
 
@@ -56,11 +70,7 @@ The initial 30-layer and 60-second limits are release defaults, not permanent ar
 
 ## Decisions still open
 
-1. Define duration-input precision/minimum, whether established duration can be changed in the first release, and playhead positioning for recording a late accent.
-2. Pads ↔ expanded timeline navigation is agreed. Resolve exact mobile proportions, expansion treatment and landscape layout in Figma.
-3. Define local recovery limits, clearing a project, navigation warnings and recovery failure behavior.
-4. Define end-of-song audio tails, export volume and clipping, and interrupted/background recording behavior.
-5. Finalize Add hits/Replace take behavior, hit editor precision/zoom, undo scope and edit-during-playback rules; validate recording/export performance on real phones.
+Use the [Figma handoff review questions](studio-figma-brief.md#questions-for-design-review) as the current list. They cover incompatible pattern lengths, record/stop behavior, aligned starts, duration caps, tempo/length edits, undo, audio tails/export and interruption/recovery. The former shared-project-duration questions are superseded by independently repeating patterns.
 
 ## Visual direction and layout exploration — 2026-11-02
 

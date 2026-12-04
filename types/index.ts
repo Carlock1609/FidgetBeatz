@@ -96,6 +96,7 @@ export interface Profile {
   updatedAt: string;
 }
 
+/** Browser-local soundboard preferences; Studio keeps its monitoring settings in its own project. */
 export interface Settings {
   masterVolume: number;
   focusMode: boolean;

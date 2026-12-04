@@ -1,49 +1,87 @@
-# Studio Figma brief
+# Studio Figma handoff
 
-Status: design exploration, not implementation approval. Prepared 2026-11-02. Use alongside [Studio discovery](studio.md).
+Status: the brief below preserves the design exploration. Implementation was subsequently authorized on 2026-12-02 using the [latest Figma Make prototype](https://www.figma.com/make/5q94zbDo3lSe0pVq3nDFgt/FidgetBeatz-Soundboard-Design). New requirements supersede cycle-start waiting: next-bar recording with layer offsets, default pad and individual-hit volume, Undo last take, metronome/count-in settings and master listening volume. Timing correction is secondary. See the [implemented runtime contract](studio-runtime.md) for resolved review questions and [Studio discovery](studio.md) for context.
 
 ## Paste into Figma
 
-Design mobile-first interface concepts for FidgetBeatz, a playful tap-to-play soundboard adding a loop-recording Studio. Produce design frames and a clickable prototype; do not implement the app or generate a production codebase.
+Design a mobile-first loop-recording Studio for FidgetBeatz, an existing tap-to-play web soundboard. Deliver editable design frames, reusable components and a clickable prototype. Keep the experience approachable: play pads, hear your loop, add another layer. Mixing and hit correction are one step away. Do not generate a production application.
 
-Visual direction: primarily black, white and neutral grays. Reserve expressive colors mainly for individual sound pads, with user-selectable colors. Avoid preset-wide colored glows, rainbow toolbars, glass effects and dense professional mixing-console chrome. Show clear resting, pressed, selected and unavailable pad states. Recording status/playhead may use a restrained functional red accent as an option; also show a neutral playhead alternative. Use labels/icons so state never relies only on color. Revisit the existing green LCD treatment as part of the monochrome exploration, rather than assuming it must stay green.
+### Visual direction
 
-The supplied Ableton Note screenshot is a reference for a thin event strip above a large pad grid and visible pad-hit feedback. Keep FidgetBeatz's identity; do not copy Ableton's entire screen or add its effect knobs. Those knobs are outside our initial scope.
+Use primarily black, white and neutral gray chrome, reserving expressive color for user-colorable sound pads. Avoid rainbow toolbars, preset-wide glows, glass effects and professional mixing-console clutter. Explore a restrained functional red recording/playhead accent and a neutral alternative. States must use labels/icons as well as color. Existing soundboard styling is a reference, not a requirement to retain its green LCD. Ableton Note is inspiration for the thin event strip above large pads, not a screen to copy.
 
-The owner has approved one persistent Studio workspace with two complementary views and explicit “Expand layer timeline” / “Return to pads” navigation. Preserve this navigation in layout alternatives:
+### Agreed recording model
 
-1. Record: compact top transport with Play/Stop/Record, elapsed/project time, selected/armed layer and a readable event strip; large pads below. Focus on one selected layer, clearly showing its name and existing hits. Include an obvious “Expand layer timeline” action. Compare a selected-layer strip with a small stacked overview, without squeezing 30 rows above the pads.
-2. Layers: expanded timeline with one shared time ruler and playhead across layer rows. Layer names/controls remain readable while scrolling. Selecting a row offers its pad-event breakdown and mute, volume, delete/re-record actions. Selecting a layer determines which layer is shown after “Return to pads”; include that prominently labeled action. Selection/navigation must never erase existing hits or implicitly start/replace recording. Compare a full-height view against an expanding panel; explain the space tradeoff through the frames.
-3. Recording focus: reduce nonessential chrome and maximize pads while retaining Stop/Record, elapsed time, armed-layer state and exit. Keep existing soundboard pad-only focus as a separate context; show the distinction.
+Each layer has its own repeating pattern length. A short drum pattern repeats while the user records a longer bass or melody take. Users do not manually duplicate clips or draw repeat regions. All layers align to one project tempo and time origin.
 
-All layers share a project loop longer than zero and up to 60 seconds initially. Users can set a duration before recording, or Stop on the first take establishes it. Later takes may stop early without changing project duration. Existing layers play during a new take. Show separate selected and armed states if those differ; entering Layers or selecting a row must not accidentally arm or replace a recording. Define or annotate whether arming while recording is disabled.
+Example: at 120 BPM in 4/4, record a 2-bar drum loop, then record an 8-bar bass layer while those drums repeat four times. The song length grows automatically to fit the longest take. Editing the original drum pattern updates every repetition. The 4/4 example is a design baseline; do not add a time-signature editor to this scope.
 
-Use discrete hit markers at true timestamps, not fabricated audio waveforms or a solid region that makes silence appear occupied. A layer may contain hits from multiple pads. Show a 60-second project with a busy drum layer, an Accent layer containing only one rim hit at 0:16, and a later bass phrase. The Accent row is mostly empty with one readable marker and a summary “1 hit · 0:16”. At the corresponding playhead moment, the relevant pad flashes. Provide a focused Edit hits view for the selected layer using per-pad/sound lanes and a hit inspector/list. Include selecting/deleting one hit and timing correction; show horizontal dragging at a useful zoom level plus non-drag precise controls. The thin overview strip is not the main drag-edit surface. If audio tails are represented, distinguish them from trigger markers.
+First-use flow:
 
-The initial limits are 30 layers and 60 seconds, configurable for expansion. Include a 30-layer normal case, a 60-layer stress case and a longer-song example to prove navigation/scale can expand. Do not show 60 tiny rows at once. Use scrolling and discoverable layer selection. Keep transport reachable; distinguish vertical layer scrolling from horizontal timeline navigation. Timeline zoom/scroll treatments and precision controls need design review; sparse and dense hits must be selectable without tiny touch targets.
+1. Empty Studio: show tempo, Record and large pads. Offer a count-in for an aligned start; use one bar in the prototype and annotate it as a proposed default.
+2. Tap Record, play drums, then tap **Finish loop** during the final bar. Capture continues through that bar, then the completed loop immediately repeats. Show **Finishing at end of bar…** with visible progress.
+3. Tap **+ Layer**, choose a soundboard preset and record bass while the drums repeat. Changing presets for a new take must not change recorded sounds.
+4. New takes begin at the shared cycle's start after count-in. Show **Starts at beginning** and the wait/count-in explicitly; do not leave users guessing when capture begins. Exact waiting/audition behavior is a review question.
+5. Finish the longer take. Both layers repeat, and the song length grows to fit it.
 
-Create portrait phone frames around 390 × 844, landscape phone frames around 844 × 390, and desktop adaptations. Maintain at least 44 px action targets, usable pads (target 64 px minimum), safe areas, readable labels and accessible focus/contrast. Minimize icon-only controls and hidden gestures. Test whether a sparse hit can still be discovered when the full minute fits on a small screen; include a visible hit-position summary or a way to inspect it.
+Default loop endings align to a bar. Optional hit snap is separate: do not silently quantize the player's individual hits. Free timing is a secondary design exploration; its repeat/alignment rules still need agreement. Avoid making users choose a project duration before they can play.
 
-Also design hit-correction flows: select an off-time Snare at 0:16.230, then either delete it and record a replacement or retime the existing hit without duplicating it. Show selected-hit sound/time, Delete hit, Earlier/Later and a precise time control, optional snap, Undo and overlapping-hit selection. Dragging retimes only that event within its current layer; no cross-layer movement or pitch editing. Distinguish Add hits from Replace take, with a replacement safeguard and no automatic removal of nearby hits. Distinguish Clear layer (keep settings/duration) from Delete layer or Clear project. Show the chosen confirmation/undo treatment. Selection, audition and navigation do not mutate events. Treat disabling edits while recording as a proposed interaction to review; define playback editing separately.
+Initial release targets remain 30 layers and a 60-second maximum song, subject to device validation. In bar mode, show the available whole-bar limit at the chosen tempo. Annotate the cap behavior rather than showing a pattern longer than the maximum. Limits must be configurable for future expansion.
 
-Show these states: empty project, first take with unknown final duration, chosen-duration count-in, recording another layer, playback, stopped at 0:16, sparse-layer selected, muted layer, re-record confirmation, local draft recovery, download progress/error and recording interrupted by backgrounding. Local recovery and WAV download require no account. Show the record/stop boundary behavior distinctly from playback looping. A future phase adds microphone-recorded/imported custom sounds; do not add that workflow or community/accounts UI to this initial Studio prototype.
+### One Studio, two main views
 
-Deliver reusable components/tokens, named interaction states, and two layout alternatives with concise tradeoffs. Identify unresolved behavior rather than inventing decisions. We will choose and refine the design together before implementation.
+**Pads:** compact transport with Play/Stop, Record/Finish loop, elapsed/song time, selected/armed layer and a thin selected-layer progress strip. Show a summary such as **Drums · repeats every 2 bars**. Keep pads large and dominant. Include **+ Layer** and **Expand layer timeline**. Distinguish the selected pattern's progress from the overall song position. Recording an existing layer requires explicit Add hits or Replace take; show the proposed choice and a replacement safeguard.
 
-## Questions to resolve during review
+**Layers:** expanded timeline with one shared ruler/playhead, aligned layer rows and persistent reachable transport. Show actual hit markers within the source pattern, then faint repeat copies with visible pattern boundaries. Repeated areas remain mostly empty for sparse patterns; do not fill silence or invent waveforms. Label the source/repeat relationship so color is not the only distinction. Selecting any repetition focuses its original pattern; editing that pattern changes every repetition. A layer may contain multiple pad sounds and is not inherently one instrument/color. Provide mute, volume, rename, delete, Edit hits and Return to pads for the selected layer. Compare a full-height view with an expanding panel; preserve explicit Expand/Return navigation in both alternatives. Selection/view changes never start recording, erase events or reset playback.
 
-- Pads focuses on the selected layer; decide whether an additional small overall summary is useful without distracting from it.
-- When returning to an existing layer, does Record add hits, replace the take after confirmation, or expose both choices? Recommended exploration is explicit Add hits and Replace take; finalize the default and replacement safeguards. Hit deletion/retiming is now in design scope; clip trimming and advanced arrangement remain deferred.
-- Full-height Layers view versus expanding panel on phone; what changes in landscape?
-- Functional red playhead/record state versus a fully neutral chrome treatment?
-- How can users inspect or record a hit late in a long loop without waiting through the whole loop? Seeking and recording-start rules still need agreement.
-- What happens to in-progress recording when switching views, leaving Studio or backgrounding?
-- Does the first release allow changing an established project duration, and how does it handle existing events and tails?
+Show a 2-bar Drums pattern repeating four times under an 8-bar Bass pattern. Also show a sparse accent in an 8-bar pattern at 0:16, with **1 hit · 0:16**. Choose an example tempo/duration that actually contains that timestamp. Clarify **once per pattern**, since a short accent pattern would repeat more often.
 
-## Existing concept and handoff instructions
+**Recording focus:** maximize pads while retaining timing, armed layer, essential transport and a clear exit. Keep this distinct from the existing soundboard's pad-only focus mode.
 
-Read [concept archive notes](design/studio/concepts/README.md) and open [the standalone HTML concept](design/studio/concepts/studio-views.html). The [editable fragment](design/studio/concepts/studio-views.fragment.html) preserves the original source. The standalone preview includes its rendering wrapper; use it as a visual interaction reference, not as implementation-ready app components.
+### Mixing and correction
 
-The saved concept shows the approved Expand layer timeline / Return to pads navigation and monochrome/pad-color direction. It is silent and does not yet show the proposed single-hit editor, recovery, export, real timing or persisted layer data. Current requirements in this brief and `studio.md` take precedence over its omissions or simplified interactions.
+Keep mixing basic: per-layer mute and volume with clear states and an accessible numeric alternative to dragging. No effects rack, EQ, pan or automation in this release.
 
-Deliver the next iteration as Figma frames and a clickable design prototype. Keep production code unchanged until the owner reviews and agrees on the design. Do not silently resolve open recording, selection, undo or interruption semantics through generated code.
+Provide a focused **Edit hits** view for one source pattern, using per-pad/sound lanes, zoom and a selectable hit list/inspector. Show selecting an off-time Snare at 0:02.230, then deleting it or correcting its time. Include horizontal dragging plus Earlier/Later and a precise time control, optional snap, audition and Undo. Distinguish overlapping hits, including identical sounds/timestamps. Do not require precise dragging on the thin overview. Timing edits affect that original hit and all its repetitions, not other layers. No cross-layer movement, pitch editing or clip trimming.
+
+Distinguish Add hits, Replace take, Clear layer (keep name/settings) and Delete layer. Give destructive actions a confirmation or clearly recoverable undo. Clear project is separate and requires confirmation. Audition, selection and navigation never change recorded events. Propose disabling event mutations during recording; annotate playback-editing and undo scope for review rather than implying unlimited or cross-session history.
+
+### Required screens and states
+
+Build a connected happy-path prototype: empty Studio → count-in → first drum take → finishing at bar end → drum playback → add bass → aligned recording start → longer bass take → repeated layers → hit correction → WAV download.
+
+Also include:
+
+- Idle, playing, paused/stopped, armed and recording states, with selected versus armed distinctions.
+- A sparse accent and a dense cluster, source versus repeat selection, muted layer, volume controls and safe replacement/clear/delete flows.
+- Local draft recovery and recovery failure. Editable local recovery and finished WAV download are different actions; neither needs an account. Label local storage honestly, not cloud saving.
+- WAV progress, success and failure, and interrupted recording/backgrounding. Flag unresolved handling rather than inventing guarantees.
+- A 30-layer layout and a 60-layer stress layout with scrolling, plus a longer-song scale example. Stress examples demonstrate expansion, not increased release limits. Keep transport accessible; distinguish vertical layer scrolling from horizontal time navigation.
+- Portrait phone around 390 × 844, landscape around 844 × 390, and desktop adaptations. Use safe areas, at least 44 px control targets, a 64 px pad target where possible, accessible focus/contrast and reduced-motion states. Never shrink all 30–60 rows onto one screen.
+
+No accounts/community, microphone/import workflow, MP3, effects, independent tempos, manual clip arrangement or one-off edits to a repeated copy. Those are outside this Studio design scope.
+
+### Deliverables
+
+Deliver reusable Pad, Transport, Layer row, Pattern/repeat segment, Hit marker, Inspector, Mixer control and Sheet/Dialog components, with named states and shared tokens. Provide two mobile layout alternatives with concise space tradeoffs and one recommended happy-path prototype. Include an Open questions annotation page. Do not silently resolve the questions below through generated code.
+
+## Questions for design review
+
+These are edge cases to annotate and discuss after the first design, not blockers to starting frames:
+
+1. What happens when a layer length does not divide the longest take (for example 3 bars under 8)? Compare allowing a truncated final repetition versus restricting lengths to compatible choices. Do not assume a seamless wrap.
+2. How do Finish loop, immediate Stop and take completion differ? Does playback continue after later takes? How does a user cancel a take or a pending finish?
+3. What is the new-layer start/wait behavior while playback is running? Can users audition while waiting, and can a late accent be recorded without waiting through a whole song?
+4. What happens at the 60-second limit when a full bar will not fit? How are very slow tempos or unavailable bar lengths explained?
+5. Can the user change tempo or pattern length after recording? What happens to event timing, an automatic song length after deleting the longest layer, and free-timed material?
+6. What are the exact Add hits/Replace take defaults, undo scope, timing precision, boundary edits and edit-during-playback rules?
+7. How do audio tails cross pattern/song boundaries? How many song cycles does WAV export contain, and how are tails, mix clipping and export level handled? Use one song cycle as a review proposal, not an approved rendering contract.
+8. What happens on navigation, backgrounding, interrupted recording, local storage failure or draft recovery?
+
+## Review when the Figma link or MCP access is shared
+
+Verify the happy path and state transitions against this handoff, especially independently repeating lengths, source-versus-copy editing, automatic song length and aligned recording starts. Check that mobile pads remain usable and layer/mix/edit controls remain discoverable. Identify missing frames, inaccessible controls and any invented product behavior before implementation. Record approved decisions and the actual Figma link in [figma-handoff.md](figma-handoff.md).
+
+## Prior references
+
+The [saved HTML concept](design/studio/concepts/studio-views.html) and [archive notes](design/studio/concepts/README.md) preserve the earlier monochrome Pads/Layers navigation. They are silent visual references that predate independent pattern lengths and the hit editor; this handoff takes precedence. Keep production code unchanged until design review and implementation authorization.

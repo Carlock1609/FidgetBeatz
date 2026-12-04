@@ -101,10 +101,12 @@ Nothing in the engine throws to the UI during play.
 - The LCD and focus line read a shared `AnalyserNode` after master gain and the limiter. Waveform peaks are sampled at up to 30 fps with a short visual release; muted or suspended audio reads zero. This is an output activity meter, not a calibrated loudness meter.
 - Edit → Pad volume balances individual pads from 0–200% (100% by default), including previews. Levels are saved per profile; master volume controls the entire mix. Older profiles without pad volume retain their original level.
 
-## 10. Phase 2 hooks (don't build yet)
+## 10. Studio scheduling and export
 
-- `play(id, { when })` must accept a future context time; the layer scheduler (ADR 0007) depends on it.
-- Decoded buffers must be retrievable by id, so the WAV export can re-render them in an `OfflineAudioContext`.
+- Studio schedules `play(id, { when, polyphonic: true, groupId })` against the audio clock, with independent layer phase and gain buses. Pad capture is an explicit controller action, separate from engine trigger notifications.
+- Hit audition is also polyphonic: a preview must not choke sounding or queued voices in another layer. Audition uses the hit and layer gain even when the layer is muted, so the selected sound can be inspected.
+- Decoded buffers are available by id for stereo WAV rendering through `OfflineAudioContext`. Export uses layer/hit gain and catalog trim, excluding listening gain and clicks.
+- See the [Studio runtime contract](studio-runtime.md) for bar boundaries, offsets, cancellation, undo and recovery behavior. Physical-device timing remains a separate validation gate.
 
 ## 11. Adding a sound
 

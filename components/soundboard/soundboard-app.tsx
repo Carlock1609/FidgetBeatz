@@ -6,20 +6,20 @@
  */
 import { Minimize2, Volume2, VolumeX } from "lucide-react";
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
-import { useEffect, useRef, type CSSProperties } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Studio } from "@/components/studio/studio";
 import { PadEditor } from "@/components/editor/pad-editor";
 import { PresetChips } from "@/components/presets/preset-chips";
 import { ProfileSwitcher } from "@/components/profiles/profile-switcher";
 import { AppFooter } from "@/components/shell/app-footer";
 import { StorageNotice } from "@/components/shell/storage-notice";
 import { Slider } from "@/components/ui/slider";
-import { getPreset } from "@/data/presets";
 import {
   BoardProvider,
   useBoardDispatch,
   useBoardState,
 } from "@/features/soundboard/board-provider";
-import { selectActiveProfile, selectVisiblePads } from "@/features/soundboard/board-reducer";
+import { selectVisiblePads } from "@/features/soundboard/board-reducer";
 import { AudioEngineProvider, useAudioEngine } from "@/hooks/use-audio-engine";
 import { useFocusMode } from "@/hooks/use-focus-mode";
 import { cn } from "@/lib/utils/cn";
@@ -27,16 +27,46 @@ import { PadGrid } from "./pad-grid";
 import { FocusLevelLine, SoundDisplay } from "./sound-display";
 import { EditBar, TopBar } from "./top-bar";
 
-/** App entry: providers plus the shell. */
+/**
+ * Mounts the shared audio/profile providers and the active soundboard or Studio surface.
+ *
+ * @remarks
+ * `whatsNew` is build-time changelog content for the soundboard version sheet. Providers stay
+ * mounted across workspace navigation, preserving profile state and a single AudioContext.
+ * Reduced-motion preferences apply to both workspaces through the shared motion configuration.
+ */
 export function SoundboardApp({ whatsNew }: { whatsNew: string[] }) {
   return (
     <MotionConfig reducedMotion="user">
       <AudioEngineProvider>
         <BoardProvider>
-          <Shell whatsNew={whatsNew} />
+          <Workspace whatsNew={whatsNew} />
         </BoardProvider>
       </AudioEngineProvider>
     </MotionConfig>
+  );
+}
+
+/**
+ * Switches soundboard and Studio surfaces while retaining their shared providers.
+ *
+ * @remarks
+ * Only one surface is mounted at once, so their monitoring-volume effects cannot compete.
+ * Studio persists completed edits before unmount; the soundboard provider retains its profiles.
+ * Returning restores keyboard focus to the selected Soundboard tab.
+ */
+function Workspace({ whatsNew }: { whatsNew: string[] }) {
+  const [studio, setStudio] = useState(false);
+  const previous = useRef(studio);
+  useEffect(() => {
+    if (previous.current && !studio)
+      document.querySelector<HTMLButtonElement>("[data-soundboard-entry]")?.focus();
+    previous.current = studio;
+  }, [studio]);
+  return studio ? (
+    <Studio onExit={() => setStudio(false)} />
+  ) : (
+    <Shell whatsNew={whatsNew} onStudio={() => setStudio(true)} />
   );
 }
 
@@ -108,13 +138,11 @@ function useFocusOnModeChange(editing: boolean, focus: boolean) {
   }, [editing, focus]);
 }
 
-function Shell({ whatsNew }: { whatsNew: string[] }) {
+function Shell({ whatsNew, onStudio }: { whatsNew: string[]; onStudio: () => void }) {
   const state = useBoardState();
-  const profile = selectActiveProfile(state);
   const { focus, enter, exit } = useFocusMode();
   useAudioSync();
 
-  const accent = getPreset(profile.basePresetId)?.accent ?? "orange";
   const editing = state.mode === "edit";
   const showChrome = !focus;
   useFocusOnModeChange(editing, focus);
@@ -122,12 +150,11 @@ function Shell({ whatsNew }: { whatsNew: string[] }) {
   return (
     <div
       className={cn(
-        "stage flex h-dvh flex-col overflow-hidden short-landscape:flex-row",
+        "stage soundboard-shell flex h-dvh flex-col overflow-hidden short-landscape:flex-row",
         focus
           ? "p-[max(8px,env(safe-area-inset-top))_max(8px,env(safe-area-inset-right))_max(8px,env(safe-area-inset-bottom))_max(8px,env(safe-area-inset-left))]"
-          : "px-[max(16px,env(safe-area-inset-left))] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] md:px-6",
+          : "workspace-shell",
       )}
-      style={{ "--accent": `var(--pad-${accent})` } as CSSProperties}
       data-app-root
     >
       <AnimatePresence initial={false}>
@@ -135,13 +162,15 @@ function Shell({ whatsNew }: { whatsNew: string[] }) {
           <motion.header
             key="chrome"
             {...chrome}
-            className="mx-auto flex w-full max-w-[960px] shrink-0 flex-col gap-2.5 short-landscape:mr-4 short-landscape:w-[300px] short-landscape:overflow-y-auto"
+            className="soundboard-header mx-auto flex w-full max-w-[1040px] shrink-0 flex-col short-landscape:mr-4 short-landscape:w-[260px] short-landscape:overflow-y-auto"
           >
-            {editing ? <EditBar /> : <TopBar onFocus={enter} />}
+            {editing ? <EditBar /> : <TopBar onFocus={enter} onStudio={onStudio} />}
             {!editing && (
               <>
-                <div className="flex h-11 items-center justify-between gap-3">
-                  <ProfileSwitcher />
+                <div className="soundboard-setup-row">
+                  <div>
+                    <ProfileSwitcher />
+                  </div>
                   <VolumeControl />
                 </div>
                 <SoundDisplay />
@@ -154,18 +183,25 @@ function Shell({ whatsNew }: { whatsNew: string[] }) {
 
       <main
         className={cn(
-          "mx-auto min-h-0 w-full flex-1",
-          focus ? "max-w-none" : "max-w-[960px] py-3 short-landscape:py-2",
+          "mx-auto min-h-0 w-full flex-1 overflow-y-auto",
+          focus ? "max-w-none" : "max-w-[1040px] py-(--workspace-row-gap)",
         )}
         aria-label="Soundboard"
       >
-        {/* The visible wordmark heading lives in the play-mode top bar only. */}
-        {(focus || editing) && <h1 className="sr-only">FidgetBeatz</h1>}
-        <PadGrid />
+        <div
+          className="workspace-panel"
+          role={showChrome && !editing ? "tabpanel" : undefined}
+          id="workspace-panel-soundboard"
+          aria-labelledby={showChrome && !editing ? "workspace-tab-soundboard" : undefined}
+        >
+          {/* The visible wordmark heading lives in the play-mode top bar only. */}
+          {(focus || editing) && <h1 className="sr-only">FidgetBeatz</h1>}
+          <PadGrid />
+        </div>
       </main>
 
       {showChrome && (
-        <div className="mx-auto w-full max-w-[960px] shrink-0 short-landscape:hidden">
+        <div className="mx-auto w-full max-w-[1040px] shrink-0 short-landscape:hidden">
           <AppFooter whatsNew={whatsNew} />
         </div>
       )}

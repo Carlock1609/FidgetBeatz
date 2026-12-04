@@ -6,8 +6,11 @@ import { useRef, type ComponentProps, type ReactNode } from "react";
 import { useInertBackground } from "@/hooks/use-inert-background";
 import { cn } from "@/lib/utils/cn";
 
+/** Owns Radix dialog visibility and its modal focus-management contract. */
 export const Dialog = DialogPrimitive.Root;
+/** Opens the associated dialog and lets Radix restore focus to its trigger on close. */
 export const DialogTrigger = DialogPrimitive.Trigger;
+/** Closes the associated dialog while preserving Radix keyboard and focus behavior. */
 export const DialogClose = DialogPrimitive.Close;
 
 /**

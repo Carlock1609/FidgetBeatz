@@ -2,9 +2,9 @@
 
 > Update the **Current stage** line and checkboxes as work is verified. Tick a box only when the behavior has been checked, not when files exist. Requirements: `product-spec.md` + `product-spec-addendum.md` (the addendum wins on conflicts).
 
-**Current stage:** Phase 1 device validation and deployment follow-up; Phase 2 Studio feature/design discovery. Priorities revised 2026-11-02. Guided play is on hold.
+**Current stage:** Phase 1 device validation and deployment follow-up; Phase 2 Studio implemented on `codex/studio-layering-design`, browser verification and real-phone validation. Updated 2026-12-02. Guided play is on hold.
 
-**Working order:** validate mobile playback → resolve Studio behavior and mobile Figma references → build Studio recording/export → Phase 3 accounts and community → Phase 4 custom sounds. Deployment follow-ups remain tracked separately; the main site is already live.
+**Working order:** verify Studio recording/export → validate soundboard and Studio audio on real phones → Phase 3 accounts and community → Phase 4 custom sounds. Deployment follow-ups remain tracked separately; the main site is already live.
 
 ## Phase 1 — Core soundboard
 
@@ -71,20 +71,29 @@
 
 Everything in the original spec §22, plus the addendum: sound display, focus mode, version chip, live stats (or a graceful offline state).
 
-## Phase 2 — Studio recording and export (discovery; not implemented)
+## Phase 2 — Studio recording and export (implemented; device validation pending)
 
 Priority over guided play. See [studio.md](studio.md) and [ADR 0007](decisions/0007-layer-mixer-and-export.md).
 
-- Dedicated mobile-first Studio workspace; compact recording strip and expanded layer timeline under exploration in Figma before implementation.
-- Proposed visual update: black/white/neutral chrome, user-selectable pad colors; see [Studio Figma brief](studio-figma-brief.md).
-- Shared project loops of any positive duration up to 60 seconds; set duration upfront or establish it by stopping the first take. Timeline with hit markers and moving red playhead.
+The user authorized implementation on 2026-12-02 using the latest Figma Make prototype. The [runtime contract](studio-runtime.md) now governs next-bar starts with offsets, independent phases, volume levels, Undo last take, count-in/metronome, recovery and WAV handling. The original discovery checklist below is retained for context; physical-phone latency/backgrounding/export-memory and future-limit stress validation remain open. Earlier shared-cycle start and design-only wording is superseded.
+
+- Dedicated mobile-first Studio workspace with compact recording strip and expanded layer timeline.
+- Black/white/neutral chrome with user-selectable pad colors; see [Studio Figma brief](studio-figma-brief.md).
+- Independently repeating layer patterns with one tempo/origin; song length grows to fit the longest take, initially up to 60 seconds. Timeline shows source hits and repeat copies. See the 2026-12-02 Studio revision.
 - Record layers while previous layers play; switch soundboard presets between takes.
 - Up to 30 layers, including sparse one-hit layers; mute, volume, delete and re-record. Validate performance on real phones.
-- Tempo/count-in; optional snap. All layers use the same project duration; stopping a later take does not shorten it.
+- Tempo/count-in; Finish loop aligns recording end to a bar without quantizing hits. New takes start at the next bar after count-in during playback and retain phase offsets. Stop discards unfinished capture; Finish commits and continues.
 - Automatic local project recovery; download mixed WAV. No accounts or cloud saving required.
 - Configurable limits and expandable layout: design for at least 60 layers and longer future songs without changing the initial 30-layer/60-second defaults.
-- Design a focused single-hit editor: select/delete a hit, adjust timing with drag and precise alternatives, and undo; layer clearing is distinct from resetting the project. Final interactions require Figma review.
+- Focused single-hit editor: stable hit selection/deletion, individual volume, millisecond timing fields and Earlier/Later controls with undo. Timing correction is secondary; drag/zoom/snap remain future refinements. Layer clearing is distinct from resetting the project.
 - Defer clip trimming, cross-layer hit movement and advanced arrangement tools.
+
+### Follow-up after the Studio checkpoint
+
+1. **Real-device audio pass:** follow [device-testing.md](device-testing.md) on iOS Safari and Android Chrome. Record audible first-hit/overlap latency, interruptions, silent switch and a 30-layer/60-second WAV export's duration and memory behavior. Desktop emulation cannot close this gate.
+2. **Focused usability pass:** test whether a new user can set up a saved soundboard, explicitly create a Studio layer from it, record two layers, undo a take and export without coaching. Clarify the difference between saved soundboards, shipped presets and recorded layers only where observation shows confusion; keep the approved shared tabs and spacing.
+3. **Local recovery and undo expectations:** make browser-local persistence and session-only undo understandable inside Project/settings and verify users can distinguish a WAV download from an editable project backup. Undo now stays beside capture controls; avoid adding persistent explanatory clutter back to the main workspace.
+4. **Controller API hardening:** running Replace is not exposed by the current UI. Before adding it, cancel only the target layer's already-queued future starts at the capture boundary and regression-test the scheduler lookahead edge. Keep current stopped-only Replace behavior until then.
 
 ## Phase 3 — Accounts, saved songs and community (not started)
 

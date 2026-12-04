@@ -29,6 +29,7 @@ export const buttonVariants = cva(
   },
 );
 
+/** Native button props plus shared visual variants and Radix child-composition behavior. */
 export interface ButtonProps extends ComponentProps<"button">, VariantProps<typeof buttonVariants> {
   /** Render the child element instead of a button (Radix Slot). */
   asChild?: boolean;

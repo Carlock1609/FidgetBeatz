@@ -2,6 +2,8 @@
 
 This addendum records requirements added after the original spec (`product-spec.md`). Where they conflict, **this addendum wins**. Each item names its phase.
 
+> **Studio implementation revision, 2026-12-02:** the user's latest approved scope and [runtime contract](studio-runtime.md) supersede conflicting Studio exploration below. New takes start on the next bar after count-in with layer offsets; pad defaults become individual-hit volume snapshots; layer and master listening levels remain distinct. Undo last take, count-in/metronome settings, independent pattern phases, recovery and WAV export are implemented. Timing correction stays secondary in Edit hits.
+
 ## A1. Visual direction — Phase 1
 
 - The visual source of truth is the **published Figma file** (link in [figma-handoff.md](figma-handoff.md)).
@@ -91,3 +93,9 @@ The owner approved the Pads ↔ expanded layer timeline flow: Pads focuses on a 
 This supersedes earlier statements deferring all individual-hit editing. Include selecting/deleting an individual hit and correcting its timing in the Studio design scope. Explore horizontal dragging in a focused, zoomable layer editor, plus accessible Earlier/Later and precise-time alternatives. Include undo and safe Clear layer behavior. The overview should not require dragging tiny markers across a full-minute timeline. Do not automatically remove nearby hits when recording; Add hits versus Replace take must be explicit. Exact controls, timing precision, recording/playback edit rules and undo behavior require design agreement.
 
 This PR is documentation and saved design references only. Figma will produce frames/prototypes before app implementation. The original silent HTML concept is preserved under `docs/design/studio/concepts/`; it predates the hit-editor exploration, so use the current Studio specification and Figma brief for later behavior.
+
+## A10. Independently repeating Studio patterns — 2026-12-02
+
+This supersedes A7's shared-duration recording clarification and earlier Studio timing proposals where they conflict. Each layer has its own repeating pattern length, so short drums repeat while a longer bass/melody take is recorded. Layers share a tempo and origin. Song length grows automatically to fit the longest take. Record endings align to a bar by default via Finish loop; individual hits are not silently quantized. New takes begin at the shared cycle start after count-in. Editing a source pattern updates every repetition without manual clip duplication.
+
+Initial limits remain 30 layers and 60 seconds. Free timing is secondary exploration. Non-dividing lengths, tempo/length changes, immediate Stop, boundary/cap behavior and exact export/recovery rules remain open for review. See [Studio discovery](studio.md) and the updated [Figma handoff](studio-figma-brief.md) for agreed scope and explicit design questions. Design direction approval is not production implementation approval.

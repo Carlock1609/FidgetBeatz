@@ -3,8 +3,10 @@
  * strictly best-effort: it starts after first paint, never touches the audio path, and falls
  * back to an offline state on any failure. Contract: docs/api.md.
  *
- *   POST {base}/visit       once per page load       → { visits, now }
- *   POST {base}/heartbeat   every ~30 s while visible → { visits, now }
+ * ```text
+ * POST {base}/visit       once per page load       → { visits, now }
+ * POST {base}/heartbeat   every ~30 s while visible → { visits, now }
+ * ```
  *
  * The heartbeat body carries a random per-tab id (kept in memory only) so the counter can
  * count distinct active tabs. No cookies, no personal data.
@@ -13,6 +15,7 @@ import { createId } from "@/lib/utils/ids";
 
 export type StatsStatus = "loading" | "live" | "offline";
 
+/** Reports live visitor totals or explicit loading/offline values without blocking the soundboard. */
 export interface StatsSnapshot {
   status: StatsStatus;
   /** Visitors active in roughly the last 60 s. */
@@ -21,6 +24,7 @@ export interface StatsSnapshot {
   visits: number | null;
 }
 
+/** Configures the optional counter endpoint, network adapter, polling intervals and visibility source. */
 export interface StatsClientOptions {
   /** Base URL; empty disables the client (permanently offline). */
   baseUrl: string;
@@ -55,6 +59,7 @@ export class StatsClient {
   private readonly maxBackoffMs: number;
   private readonly isVisible: () => boolean;
 
+  /** Prepares counter configuration; callers explicitly start network activity through `start()`. */
   constructor(options: StatsClientOptions) {
     this.baseUrl = options.baseUrl.replace(/\/+$/, "");
     this.fetchFn = options.fetchFn ?? ((...args) => fetch(...args));

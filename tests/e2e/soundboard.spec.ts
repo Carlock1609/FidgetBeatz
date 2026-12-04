@@ -498,6 +498,7 @@ test.describe("phone layout", () => {
 
   for (const viewport of [
     { name: "portrait", width: 393, height: 852 },
+    { name: "compact portrait", width: 393, height: 659 },
     { name: "landscape", width: 852, height: 393 },
   ]) {
     test(`${viewport.name}: pads and mode controls remain reachable`, async ({ page }) => {

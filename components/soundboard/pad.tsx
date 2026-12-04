@@ -53,12 +53,12 @@ function PadFace({
   const empty = pad.soundId === null;
   return (
     <>
-      <span className="pad-led absolute top-3 left-3 size-2 rounded-full" aria-hidden />
+      <span className="pad-led absolute top-2.5 left-2.5 size-[5px] rounded-full" aria-hidden />
       {editing && <GripVertical className="absolute top-2 right-2 size-4 opacity-50" aria-hidden />}
-      <span className="flex h-full w-full flex-col items-start justify-end gap-1 p-3 text-left">
+      <span className="flex h-full w-full flex-col items-start justify-end gap-1 p-2.5 text-left md:p-4">
         {missing && <AlertTriangle className="size-4" aria-hidden />}
         {empty && <Plus className="size-5 opacity-60" aria-hidden />}
-        <span className="line-clamp-2 text-[13px] leading-tight font-semibold tracking-wide uppercase sm:text-sm">
+        <span className="line-clamp-2 text-[13px] leading-tight font-bold uppercase md:text-lg">
           {missing ? "Missing sound" : empty ? pad.label || "Empty" : pad.label}
         </span>
         {missing && pad.label && <span className="text-[10px] font-normal">{pad.label}</span>}
@@ -67,6 +67,7 @@ function PadFace({
   );
 }
 
+/** Supplies a pad snapshot and registers its immediate trigger with the grid's keyboard shortcuts. */
 export interface PlayPadProps {
   pad: PadModel;
   index: number;
@@ -77,7 +78,7 @@ export interface PlayPadProps {
 }
 
 /**
- * A playable pad. Sound starts on `pointerdown` (not click, which waits for release), from a
+ * A playable pad sharing the Studio pad face and immediate hit feedback. Sound starts on `pointerdown` (not click, which waits for release), from a
  * pre-decoded buffer, before any visual work. The key hint renders beside the button (the
  * parent must be `relative`) so the shortcut is exposed via `aria-keyshortcuts`, not the name.
  */
@@ -105,7 +106,7 @@ export const PlayPad = memo(function PlayPad({ pad, index, hint, onRegister }: P
         data-missing={missing || undefined}
         data-testid="pad"
         className={cn(
-          "pad relative h-full w-full overflow-hidden rounded-[22px] md:rounded-[24px]",
+          "pad relative h-full w-full overflow-hidden rounded-[13px] md:rounded-[18px] short-landscape:rounded-[10px]",
           pad.soundId === null && "pad-empty",
         )}
         aria-label={padName(pad, missing)}
@@ -137,6 +138,7 @@ export const PlayPad = memo(function PlayPad({ pad, index, hint, onRegister }: P
   );
 });
 
+/** Connects the passive editor pad to selection and optional drag-and-drop controls. */
 export interface EditPadProps {
   pad: PadModel;
   selected: boolean;
@@ -173,7 +175,7 @@ export function EditPad({
       data-pad-id={pad.id}
       aria-label={`${padName(pad, missing)}. Edit pad`}
       className={cn(
-        "pad relative h-full w-full overflow-hidden rounded-[22px] md:rounded-[24px]",
+        "pad relative h-full w-full overflow-hidden rounded-[13px] md:rounded-[18px] short-landscape:rounded-[10px]",
         pad.soundId === null && "pad-empty",
       )}
       {...dragProps}
