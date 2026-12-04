@@ -184,7 +184,7 @@ function Shell({ whatsNew, onStudio }: { whatsNew: string[]; onStudio: () => voi
       <main
         className={cn(
           "mx-auto min-h-0 w-full flex-1 overflow-y-auto",
-          focus ? "max-w-none" : "max-w-[1040px] py-3 short-landscape:py-2",
+          focus ? "max-w-none" : "max-w-[1040px] pt-2 pb-3 short-landscape:py-2",
         )}
         aria-label="Soundboard"
       >

@@ -146,7 +146,9 @@
 }
 .soundboard-presets {
   border-top: 1px solid var(--border);
-  padding-top: 4px;
+  /* The header's 6px gap plus this margin matches the 8px space below the divider. */
+  margin-top: 2px;
+  padding-top: 8px;
 }
 .soundboard-preset {
   min-height: 44px;

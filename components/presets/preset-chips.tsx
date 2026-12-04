@@ -35,8 +35,8 @@ export function PresetChips() {
   const base = getPreset(profile.basePresetId);
 
   return (
-    <nav aria-label="Presets" className="soundboard-presets -mx-4 md:-mx-6">
-      <div className="no-scrollbar -my-2 flex gap-2 overflow-x-auto px-4 py-2 md:px-6">
+    <nav aria-label="Presets" className="soundboard-presets">
+      <div className="no-scrollbar -mx-1 -my-2 flex gap-2 overflow-x-auto px-1 py-2">
         {customized && (
           <button
             type="button"
